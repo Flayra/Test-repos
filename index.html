@@ -8,67 +8,67 @@
 <meta name="description" content="Type an artist's name and walk through a gallery devoted to them.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400..600;1,400..600&display=swap">
-<link rel="stylesheet" href="style.css?v=9550133673">
+<link rel="stylesheet" href="style.css?v=90b9f9dc74">
 </head>
 <body>
 <main id="entrance">
   <form id="ask">
-    <label for="name">Whose work would you like to see?</label>
+    <label for="name" class="unseen">Whose work would you like to see?</label>
     <input id="name" name="artist" placeholder="Artist’s name" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" autofocus>
     <p id="status" role="status"></p>
   </form>
-  <nav id="doors"><a id="to-favorites" href="#show=favorites" hidden>Favorites</a><a id="to-collections" href="#collections">Your collections</a></nav>
+  <nav id="doors"><a id="to-favorites" href="#show=favorites" hidden>Favorites</a><a id="to-collections" href="#collections">Collections</a></nav>
 </main>
 
 <main id="collections" aria-labelledby="collections-name" hidden>
-  <h1 id="collections-name" tabindex="-1">Your collections</h1>
-  <p id="none">Nothing here yet. Open an artist and choose Save, and the show will hang in this room.</p>
-  <p id="shelf-how">Drag to reorder, or select one and use the arrow keys.</p>
+  <h1 id="collections-name" tabindex="-1">Collections</h1>
+  <p id="none">Shows you save will hang here.</p>
+  <p id="shelf-how">Drag to reorder<span class="unseen">, or select one and use the arrow keys</span></p>
   <ul id="saved"></ul>
   <p id="shelf-said" role="status"></p>
-  <footer><p id="where" role="status"></p><button id="connect">Save to GitHub</button><button id="backup">Back up saved shows</button><button id="restore">Restore a backup</button><input id="file" type="file" accept=".json,application/json" hidden><p id="news" role="status"></p></footer>
+  <footer><button id="connect"><span id="where"></span></button><p id="news" role="status"></p></footer>
 </main>
 
 <dialog id="link" aria-labelledby="link-name">
+  <h2 id="link-name">Where your shows are kept</h2>
   <form id="link-form" method="dialog">
-    <h2 id="link-name">Save to GitHub</h2>
-    <p>Shows you save will go to your GitHub repo and appear on every device. The repo is public, so anyone can see them.</p>
+    <p>Connect GitHub to have them on every device. The repo is public, so anyone can see them.</p>
     <ol>
-      <li><a id="key-page" target="_blank" rel="noopener">Create a key on GitHub</a>. Under Repository access, choose Only select repositories and pick <b id="repo-name"></b>. Contents should be set to Read and write.</li>
-      <li>Copy the key and paste it here. It stays in this browser.</li>
+      <li><a id="key-page" target="_blank" rel="noopener">Create a key</a> for only <b id="repo-name"></b>, with Contents set to Read and write.</li>
+      <li>Paste it here. It stays in this browser.</li>
     </ol>
-    <label for="key">GitHub key</label>
-    <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+    <input id="key" type="password" aria-label="GitHub key" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
     <p id="key-news" role="status"></p>
-    <nav><button type="submit" id="key-save">Connect</button><button type="button" id="key-forget">Disconnect this device</button><button type="button" id="key-close">Cancel</button></nav>
+    <nav><button type="submit" id="key-save">Connect</button><button type="button" id="key-forget">Disconnect</button></nav>
   </form>
+  <nav id="copies"><button id="backup">Download a copy</button><button id="restore">Restore a copy</button><input id="file" type="file" accept=".json,application/json" hidden><button id="key-close">Close</button></nav>
 </dialog>
 
 <main id="walk" tabindex="-1" aria-label="Gallery" hidden></main>
 
 <dialog id="viewing" aria-label="Framed work">
   <div id="stage" tabindex="-1" autofocus><div id="frame"><img id="picture" alt="" draggable="false"></div></div>
-  <div id="plaque"></div>
+  <aside id="card"><div id="plaque"></div><p><button data-do="heart" class="icon heart" data-icon="heart"></button><button data-do="cover" class="icon face" data-icon="face"></button></p></aside>
   <button id="prev" class="step" aria-label="Previous work">←</button>
   <button id="next" class="step" aria-label="Next work">→</button>
-  <nav class="controls"><button data-do="heart" class="icon heart"></button><button data-do="cover" class="icon face"></button><button data-do="back">Step back</button><button data-do="takeDown">Take down</button><button data-do="lights"></button><button data-do="full">Full screen</button></nav>
+  <nav class="controls"><button data-do="back" class="icon" data-icon="back" aria-label="Step back" title="Step back"></button></nav>
 </dialog>
 
 <dialog id="arrange" aria-labelledby="show-name">
   <header>
     <input id="show-name" aria-label="Name of this show" maxlength="120" autocomplete="off" spellcheck="false">
-    <nav><button id="by-date">Sort by date</button><button id="discard">Delete show</button><button id="done">Done</button></nav>
-    <p id="how">Drag to reorder, or select a picture and use the arrow keys. The hanging frame marks the cover shown in Your collections. Every change is saved.</p>
+    <nav><button id="by-date">By date</button><button id="discard">Delete show</button><button id="done">Done</button></nav>
+    <p id="how">Drag to reorder, tap to step in<span class="unseen">. Arrow keys move a selected picture. Every change is saved.</span></p>
     <p id="said" role="status"></p>
   </header>
   <ol id="wall"></ol>
-  <section id="stored"><h2>Not on the wall</h2><p>Choose a picture to hang it at the end.</p><ol id="store"></ol></section>
+  <section id="stored"><h2>Not on the wall</h2><p>Tap to hang</p><ol id="store"></ol></section>
 </dialog>
 
-<nav class="controls" id="controls"><button data-do="save">Save</button><button data-do="collections">Collections</button><button data-do="arrange">Arrange</button><button data-do="leave">Another artist</button><button data-do="lights"></button><button data-do="full">Full screen</button></nav>
+<nav class="controls" id="controls"><button data-do="save">Save</button><button data-do="arrange">Arrange</button><button data-do="lights" class="icon" data-icon="lights"></button><button data-do="full" class="icon" data-icon="full" aria-label="Full screen" title="Full screen"></button><button data-do="leave" class="icon" data-icon="back" aria-label="Leave" title="Leave"></button></nav>
 <script src="sources.js?v=6ad61c80f6"></script>
 <script src="store.js?v=b289c16f4c"></script>
 <script src="sync.js?v=a638130948"></script>
-<script src="app.js?v=cab1a82c98"></script>
+<script src="app.js?v=66478b567d"></script>
 </body>
 </html>

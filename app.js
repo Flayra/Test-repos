@@ -7,7 +7,12 @@
     heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C5 15.6 2.8 12.3 2.8 8.9 2.8 6 5 4 7.5 4c1.9 0 3.5 1 4.5 2.8C13 5 14.6 4 16.5 4 19 4 21.2 6 21.2 8.9c0 3.4-2.2 6.7-9.2 11.6Z"/></svg>',
     face: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="wire" d="M6 9l6-6 6 6"/><path d="M3.5 9h17v11.5h-17Z"/><path class="inner" d="M7 12.5h10V17H7Z"/></svg>',
   };
-  const icon = kind => { const b = el('button', 'icon ' + kind); b.innerHTML = icons[kind]; return b; };
+  Object.assign(icons, Object.fromEntries(Object.entries({
+    lights: '<circle cx="12" cy="12" r="8"/><path class="fill" d="M12 4a8 8 0 0 1 0 16Z"/>',
+    full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+    back: '<path d="M5 5l14 14M19 5 5 19"/>',
+  }).map(([k, p]) => [k, `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`])));
+  document.querySelectorAll('[data-icon]').forEach(b => (b.innerHTML = icons[b.dataset.icon]));
   const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text || '' });
 
   // `saved` is the open saved show {id, title, …} or null while looking at a fresh search.
@@ -17,19 +22,18 @@
   const setLights = v => {
     root.dataset.room = v;
     try { localStorage.setItem('room', v); } catch {}
-    document.querySelectorAll('[data-do=lights]').forEach(b => (b.textContent = v === 'dark' ? 'White room' : 'Black room'));
+    const b = $('[data-do=lights]'); b.title = v === 'dark' ? 'White room' : 'Black room'; b.setAttribute('aria-label', b.title);
   };
   let lamp; try { lamp = localStorage.getItem('room'); } catch {}
   setLights(lamp === 'light' ? 'light' : 'dark');
   const act = {
     lights: () => setLights(root.dataset.room === 'dark' ? 'light' : 'dark'),
     full: () => (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen?.())?.catch(() => {}),
-    leave: () => { location.hash = ''; },
+    leave: () => { location.hash = saved ? 'collections' : ''; }, // out of a saved show, back among the others
     collections: () => { location.hash = 'collections'; },
     back: () => viewing.close(),
     save: () => keep(),
     arrange: () => openArrange(),
-    takeDown: () => takeDown(),
     cover: () => { setCover(hung[seen]); keep(); },
     heart: () => heart(hung[seen]),
   };
@@ -40,10 +44,15 @@
   const stir = () => {
     root.classList.remove('still');
     clearTimeout(stillTimer);
-    if (walk.hidden || matchMedia('(pointer:coarse)').matches) return;
+    if (walk.hidden) return;
     stillTimer = setTimeout(() => root.classList.add('still'), 2500);
   };
-  ['pointermove', 'pointerdown', 'keydown'].forEach(t => addEventListener(t, stir));
+  // A finger on the wall is walking, so only a tap brings the controls back; a mouse does it by moving.
+  ['pointermove', 'pointerdown'].forEach(t => addEventListener(t, e => { if (e.pointerType !== 'touch') stir(); }));
+  walk.addEventListener('click', e => { if (!e.target.closest('button')) stir(); });
+  // Focus outlines are for the keyboard
+  addEventListener('pointerdown', () => root.classList.add('by-hand'), true);
+  addEventListener('keydown', () => { root.classList.remove('by-hand'); stir(); }, true);
 
   /* ---------- entrance ---------- */
   ask.addEventListener('submit', e => {
@@ -95,7 +104,7 @@
   }
 
   /* ---------- the walk ---------- */
-  const label = (box, w) => box.replaceChildren(el('b', '', w.title), el('span', '', w.artist), el('span', '', w.date));
+  const label = (box, w) => box.replaceChildren(el('b', '', w.title), el('span', '', [w.artist, w.date].filter(Boolean).join(', ')));
   const fit = (ar, W, H) => { const h = Math.min(H, W / ar); return [h * ar, h]; };
   const narrow = () => innerWidth <= 700 || innerHeight > innerWidth;
   const srcset = w => w.sizes.map(([s, u]) => `${u.replace(/,/g, '%2C').replace(/ /g, '%20')} ${s}w`).join(', ');
@@ -124,7 +133,7 @@
 
   function size() {
     for (const w of hung) {
-      const [x, y] = narrow() ? fit(w.ar, innerWidth * .86, innerHeight * .6) : fit(w.ar, innerWidth * .68, innerHeight * .74);
+      const [x, y] = narrow() ? fit(w.ar, innerWidth * .86, innerHeight * .6) : fit(w.ar, innerWidth * .68, Math.min(innerHeight * .74, innerHeight * .91 - 116)); // clear of the controls
       w.node.firstChild.style.cssText = `width:${x}px;height:${y}px`;
       w.node.querySelector('img').sizes = Math.round(x) + 'px';
     }
@@ -149,7 +158,6 @@
       hook.append(img); hook.onclick = () => view(hung.indexOf(w));
       hook.onfocus = () => { if (hook.matches(':focus-visible')) goTo(hung.indexOf(w)); };
       label(text, w);
-      const love = icon('heart'); love.onclick = () => heart(w); text.append(love);
       node.append(hook, text);
       node.work = w; w.node = node;
       return node;
@@ -190,9 +198,6 @@
     if (!saved && pool.length > (room + 1) * ROOM) {
       const b = el('button', '', 'Next room'); b.onclick = () => hang(room + 1); end.append(b);
     }
-    for (const [name, what] of [saved && ['Your collections', 'collections'], ['Another artist', 'leave']].filter(Boolean)) {
-      const b = el('button', '', name); b.dataset.do = what; end.append(b);
-    }
   }
 
   let goal = 0, moving = false;
@@ -225,6 +230,7 @@
     const mid = walk.scrollLeft + innerWidth / 2;
     let best = -1, d = innerWidth * .6;
     hung.forEach((w, i) => { const x = Math.abs(w.node.offsetLeft + w.node.offsetWidth / 2 - mid); if (x < d) { d = x; best = i; } });
+    if (walk.scrollLeft > limit() - 40) stir();
     if (best === here) return;
     here = best;
     hung.forEach((w, i) => w.node.classList.toggle('here', i === best));
@@ -253,19 +259,19 @@
   const near1 = () => Math.min(deepest(), Math.max(2, hung[seen].sizes.at(-1)[0] / base[0] / Math.min(2, devicePixelRatio)));
 
   function mount() {
-    const w = hung[seen], W = innerWidth, H = innerHeight, plaque = $('#plaque');
+    const w = hung[seen], W = innerWidth, H = innerHeight, card = $('#card');
     const beside = W >= 560 && W > H * 1.1, between = (lo, v, hi) => Math.round(Math.max(lo, Math.min(v, hi)));
     const fw = between(12, Math.min(W, H) * .03, 34);
     viewing.classList.toggle('beside', beside);
     if (beside) { // picture and plaque hang as a pair, the picture as tall as the wall allows
-      const edge = 26, gap = between(22, W * .03, 48), pw = between(150, W * .16, 230), nav = H < 560 ? 110 : 0;
-      base = fit(w.ar, W - nav - pw - gap - edge * 2 - fw * 2, H - between(28, H * .06, 64) - fw * 2);
-      const left = (W - nav - (base[0] + fw * 2 + gap + pw)) / 2;
+      const edge = 26, gap = between(22, W * .03, 48), pw = between(150, W * .16, 230);
+      base = fit(w.ar, W - pw - gap - edge * 2 - fw * 2, H - between(28, H * .06, 64) - fw * 2);
+      const left = (W - (base[0] + fw * 2 + gap + pw)) / 2;
       cx = left + fw + base[0] / 2; cy = H / 2;
-      plaque.style.cssText = `left:${left + base[0] + fw * 2 + gap}px;width:${pw}px`;
+      card.style.cssText = `left:${left + base[0] + fw * 2 + gap}px;width:${pw}px`;
     } else {
-      plaque.style.cssText = '';
-      const top = $('#viewing .controls').getBoundingClientRect().bottom + 4, room = plaque.offsetTop - 16 - top;
+      card.style.cssText = '';
+      const top = $('#viewing .controls').getBoundingClientRect().bottom + 4, room = card.offsetTop - 16 - top;
       base = fit(w.ar, W * .94 - fw * 2, room - fw * 2);
       cx = W / 2; cy = top + room / 2;
     }
@@ -304,7 +310,7 @@
   }
   viewing.addEventListener('close', () => {
     clearTimeout(turning); turning = 0; frame.classList.remove('away'); picture.removeAttribute('src');
-    hung[seen]?.node.firstChild.focus({ preventScroll: true });
+    hung[seen]?.node.firstChild.focus({ preventScroll: true }); stir();
   });
   $('#prev').onclick = () => turn(-1); $('#next').onclick = () => turn(1);
 
@@ -353,11 +359,10 @@
   function controls() {
     const inside = !walk.hidden;
     $('#controls [data-do=leave]').hidden = !entrance.hidden;
-    $('#controls [data-do=arrange]').hidden = !inside;
-    $('#controls [data-do=collections]').hidden = !inside || !saved;
+    $('#controls [data-do=arrange]').hidden = !inside || !saved;
     $('#controls [data-do=save]').hidden = !inside || !!saved;
-    $('#viewing [data-do=cover]').hidden = !saved;
-    $('#viewing [data-do=takeDown]').hidden = !saved || inFavorites(); // there, the heart does it
+    $('#card .face').hidden = !saved;
+    for (const k of ['lights', 'full']) { const b = $(`#controls [data-do=${k}]`); if (b) b.hidden = !inside; }
   }
   const trouble = e => {
     console.warn(e);
@@ -391,6 +396,8 @@
     ({ artist, hung, storage } = s); saved = { id: s.id, title: s.title, saved: s.saved, place: s.place, cover: s.cover }; pool = [];
     document.title = s.title;
     controls(); hang(0); stir();
+    if (stepTo) view(hung.findIndex(w => face(w) === stepTo));
+    stepTo = '';
     // Shows saved before there was a wall text fetch it once, then keep it.
     if (!artist.about) Sources.about(artist).then(a => addAbout(a, mine)).catch(e => console.warn(e));
   }
@@ -398,15 +405,14 @@
   // Where the shows are kept, in plain words
   async function drawWhere() {
     let waiting = 0; try { waiting = (await Store.notes()).filter(n => n.dirty || n.gone).length; } catch {}
-    const on = !!Sync.getKey(), some = `${waiting} ${waiting === 1 ? 'change is' : 'changes are'}`;
-    $('#where').textContent = !Sync.allowed ? 'Shows saved here stay in this browser.'
-      : Sync.state === 'key' ? 'GitHub no longer accepts this key. Connect again to keep saving.'
-      : Sync.state === 'denied' && on ? 'This key can’t write to the repo. Connect again with Contents set to Read and write.'
-      : !on ? (waiting ? `${some} only in this browser. Connect GitHub to save them.` : '')
-      : Sync.state === 'busy' ? 'Saving to GitHub…'
-      : waiting ? `${some} not on GitHub yet and will be tried again.${Sync.why ? ` Reason: ${Sync.why}` : ''}` : 'Everything is saved to GitHub.';
-    $('#connect').hidden = !Sync.allowed;
-    $('#connect').textContent = on ? 'GitHub connection' : 'Save to GitHub';
+    const on = !!Sync.getKey();
+    $('#where').textContent = !Sync.allowed ? 'Kept in this browser'
+      : Sync.state === 'key' ? 'GitHub key expired. Reconnect'
+      : Sync.state === 'denied' && on ? 'GitHub key can’t write. Reconnect'
+      : !on ? (waiting ? 'Only in this browser. Connect GitHub' : 'Connect GitHub')
+      : Sync.state === 'busy' ? 'Saving…'
+      : waiting ? `Not on GitHub yet${Sync.why ? `. Reason: ${Sync.why}` : ''}` : 'Saved to GitHub';
+    $('#link-form').hidden = !Sync.allowed;
   }
   const link = $('#link');
   $('#key-page').href = Sync.keyPage; $('#repo-name').textContent = Sync.repo;
@@ -427,7 +433,7 @@
     news.textContent = Sync.state === 'key' ? 'GitHub didn’t accept that key. Copy it again in full.' : 'That key can’t write to the repo. Check that it’s selected and Contents is Read and write.';
   };
 
-  let shelf = '';
+  let shelf = '', stepTo = '';
   const shelfOf = shows => JSON.stringify(shows.map(s => [s.id, s.place, s.title, s.cover, s.hung]));
 
   async function showCollections(mine, quiet) {
@@ -438,13 +444,13 @@
     walk.hidden = entrance.hidden = true; walk.replaceChildren(); hung = []; saved = null;
     shelf = shelfOf(shows);
     collections.hidden = false;
-    document.title = 'Your collections';
+    document.title = 'Collections';
     controls(); stir(); drawWhere(); if (!quiet) Sync.soon(0);
     if (!quiet || !reached) $('#news').textContent = reached ? '' : 'This browser won’t let the page keep saved shows. Private windows can cause this.';
     $('#none').hidden = !!shows.length; $('#backup').hidden = !shows.length;
     $('#shelf-how').hidden = shows.length < 2;
     $('#saved').replaceChildren(...shows.map(s => {
-      const li = el('li'), a = el('a'), first = coverOf(s, s.hung), rest = s.hung.filter(w => w !== first), n = s.hung.length;
+      const li = el('li'), a = el('a'), first = coverOf(s, s.hung), rest = s.hung.filter(w => w !== first);
       a.href = '#show=' + s.id; li.show = { id: s.id, title: s.title, place: s.place };
       li.style.setProperty('--ar', first ? Math.max(.4, Math.min(3, first.ar)) : 1);
       const small = (w, cls) => {
@@ -453,9 +459,9 @@
         img.onerror = () => { from.shift(); if (from.length) img.src = from[0]; else if (cls) img.replaceWith(el('span', cls)); else img.remove(); };
         img.src = from[0]; return img;
       };
-      const more = el('span', 'more'); more.append(...rest.slice(0, 6).map(w => small(w, '')));
+      const more = el('span', 'more'); more.append(...rest.slice(0, 6).map(w => { const i = small(w, ''); i.addEventListener('click', () => { stepTo = face(w); }); return i; }));
       a.append(first ? small(first, 'cover') : el('span', 'cover'), el('b', '', s.title));
-      a.append([s.title === s.artist.name ? '' : s.artist.name, `${n} ${n === 1 ? 'work' : 'works'}`].filter(Boolean).join(', '));
+      if (s.title !== s.artist.name) a.append(s.artist.name);
       if (rest.length) a.append(more);
       li.append(a); return li;
     }));
@@ -469,6 +475,7 @@
   $('#restore').onclick = () => $('#file').click();
   $('#file').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
+    link.close();
     try {
       const n = await Store.restore(await f.text());
       await showCollections(visit); Sync.soon();
@@ -485,11 +492,10 @@
     li.style.setProperty('--ar', w.ar); li.work = w;
     li.append(pic, el('p', '', [w.title, w.date].filter(Boolean).join(', ')));
     if (up) {
-      const tools = el('div', 'tools'), off = el('button', 'icon off'); off.setAttribute('aria-label', `Take down ${w.title}`);
+      const off = el('button', 'off'); off.setAttribute('aria-label', `Take down ${w.title}`);
       off.onclick = () => swap(w, false);
-      const pick = icon('face'), love = icon('heart'); love.onclick = () => heart(w); love.hidden = inFavorites();
-      pick.onclick = () => { li.querySelector('.pic').focus({ preventScroll: true }); setCover(w); changed(); };
-      tools.append(love, pick, off); li.querySelector('.pic').after(tools);
+      li.append(off);
+      pic.onclick = () => { arrange.close(); leaveArrange(); view(hung.indexOf(w)); };
     } else pic.onclick = () => swap(w, true);
     return li;
   }
@@ -502,15 +508,13 @@
   // The cover: chosen, or the first picture on the wall if none is chosen or the chosen one is down
   const face = w => w.sizes[0][1];
   const coverOf = (show, works) => works.find(w => face(w) === show?.cover) || works[0];
-  function drawCover() { // and the hearts: every mark on every picture in view
+  function drawCover() { // the two marks under the plaque
     $('#to-favorites').hidden = !loved.size;
-    const c = coverOf(saved, hung), w = hung[seen];
+    const w = hung[seen];
+    if (!w) return;
     const mark = (b, on, yes, no) => { b.setAttribute('aria-pressed', on); b.title = on ? yes : no; b.setAttribute('aria-label', b.title); };
-    const heart = (b, w) => b && w && mark(b, loved.has(face(w)), 'Remove from Favorites', 'Add to Favorites');
-    const cover = (b, w) => b && w && mark(b, w === c, 'Cover', 'Use as cover');
-    heart($('#viewing .heart'), w); cover($('#viewing .face'), w);
-    for (const li of wall.children) { heart(li.querySelector('.heart'), li.work); cover(li.querySelector('.face'), li.work); }
-    for (const w of hung) heart(w.node?.querySelector('.heart'), w);
+    mark($('#card .heart'), loved.has(face(w)), 'Remove from Favorites', 'Add to Favorites');
+    mark($('#card .face'), w === coverOf(saved, hung), 'Cover', 'Use as cover');
   }
   function setCover(w) {
     if (!saved) keep();
@@ -564,13 +568,15 @@
     disarm(); $('#discard').hidden = !saved;
     drawArrange(); arrange.showModal(); arrange.scrollTop = 0; $('#done').focus();
   }
-  arrange.addEventListener('close', () => {
+  arrange.addEventListener('close', () => leaveArrange());
+  function leaveArrange() {
     drop();
     if (!touched || walk.hidden || !saved) return;
+    touched = false;
     document.title = saved.title;
     hang(0);
     if (hung.includes(stood)) { walk.scrollLeft = goal = spot(stood); look(); }
-  });
+  }
   $('#done').onclick = () => arrange.close();
   title.onchange = () => { if (!saved) keep(); saved.title = title.value.trim() || artist.name; title.value = saved.title; changed(); };
   title.onkeydown = e => { if (e.key === 'Enter') title.blur(); };
@@ -588,7 +594,6 @@
     touched = false; arrange.close(); act.collections();
   };
 
-  function takeDown() { if (saved && !turning) takeOff(hung[seen]); }
   function takeOff(w) {
     const i = hung.indexOf(w);
     if (i < 0 || turning) return;
@@ -694,7 +699,7 @@
     const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (e.key === 'l') act.lights();
     else if (e.key === 'f') act.full();
-    else if (e.key === 'h' && !walk.hidden) heart(hung[viewing.open ? seen : here]);
+    else if (e.key === 'h' && viewing.open) heart(hung[seen]);
     else if (walk.hidden) return;
     else if (viewing.open) {
       if (d) turn(d); else if (e.key === '+' || e.key === '=') zoom(S * 1.5); else if (e.key === '-') zoom(S / 1.5); else return;
@@ -719,7 +724,6 @@
   enter();
   // Someone may already be on the way out of the room, so ask the address, not the screen
   const browsing = () => location.hash === '#collections' && !collections.hidden && !link.open && !drag;
-  for (const k of ['heart', 'face']) $('#viewing .' + k).innerHTML = icons[k];
   readLoved();
   Sync.start(id => saved?.id === id, async state => {
     if (state === 'done') { await writing; await readLoved(); }
