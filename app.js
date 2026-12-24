@@ -128,14 +128,65 @@
     stir();
   }
 
+  /* ---------- picking up where you left off ---------- */
+  // Phones close pages they can't see, and some then reopen them at the front door. So on the way out the page
+  // notes where you were: in this tab, and for the next tab opened without an address within half a day.
+  const PLACE = 'place', HALF_DAY = 12 * 36e5;
+  let resume = null, entered = false;
+  function notePlace() {
+    if (resume) return; // still on the way back to the last one
+    const p = { hash: location.hash, when: Date.now() };
+    if (!collections.hidden) p.top = collections.scrollTop;
+    if (!walk.hidden && hung.length) {
+      const i = viewing.open ? seen : here;
+      Object.assign(p, { work: hung[i] && face(hung[i]), end: i < 0 && walk.scrollLeft > innerWidth, framed: viewing.open, arranging: arrange.open && !!saved, top: arrange.scrollTop });
+      // A fresh search is kept whole, so coming back never searches again
+      if (!saved) p.search = { artist, pool: pool.map(bare), room, partial };
+    }
+    for (const box of ['sessionStorage', 'localStorage']) {
+      try { window[box].setItem(PLACE, JSON.stringify(p)); }
+      catch { try { window[box].setItem(PLACE, JSON.stringify({ ...p, search: undefined })); } catch {} }
+    }
+  }
+  function recall() {
+    const read = box => { try { return JSON.parse(window[box].getItem(PLACE)); } catch { return null; } };
+    const fresh = p => p && Date.now() - p.when < HALF_DAY;
+    const tab = read('sessionStorage'), last = read('localStorage');
+    if (!location.hash && fresh(tab || last)) history.replaceState(null, '', (tab || last).hash || location.pathname);
+    resume = [tab, last].find(p => fresh(p) && p.hash && p.hash === location.hash) || null;
+  }
+  function standAgain() { // stand where you stood
+    const p = resume; resume = null;
+    if (!p) return;
+    const i = p.work ? hung.findIndex(w => face(w) === p.work) : -1;
+    if (i >= 0) { walk.scrollLeft = goal = spot(hung[i]); look(); }
+    else if (p.end) walk.scrollLeft = goal = limit();
+    if (i >= 0 && p.framed) view(i);
+    if (p.arranging) { openArrange(); arrange.scrollTop = p.top; }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) notePlace(); });
+  addEventListener('pagehide', notePlace);
+
   async function enter() {
     const mine = ++visit;
+    if (entered) resume = null;
+    entered = true;
     let wanted = location.hash.slice(1);
     try { wanted = decodeURIComponent(wanted); } catch {}
     if (viewing.open) viewing.close();
     if (arrange.open) arrange.close();
     if (wanted === 'collections') return showCollections(mine);
     if (wanted.startsWith('show=')) return openSaved(wanted.slice(5), mine);
+    if (resume?.search?.pool?.length) {
+      ({ artist, pool, partial } = resume.search);
+      saved = null; nameBox.value = wanted;
+      entrance.hidden = collections.hidden = true; walk.hidden = false;
+      controls(); document.title = artist.name;
+      hang(resume.search.room); stir(); standAgain();
+      if (!artist.about) Sources.about(artist).then(a => addAbout(a, mine)).catch(e => console.warn(e));
+      if (pool.length < 12 && !partial) suggest(walk.querySelector('.end'), artist, mine);
+      return;
+    }
     showEntrance(wanted ? 'Hanging the pictures…' : '');
     nameBox.value = wanted;
     if (!wanted) return nameBox.focus();
@@ -147,6 +198,7 @@
     }
     if (mine !== visit) return;
     if (!show.works.length) {
+      resume = null;
       showEntrance(...whyEmpty(show));
       if (show.artist.none) suggest($('#alike'), show.artist, mine);
       return nameBox.focus();
@@ -158,7 +210,7 @@
     controls();
     document.title = artist.name;
     hang(0);
-    stir();
+    stir(); standAgain();
     show.words?.then(a => addAbout(a, mine));
     if (pool.length < 12 && !partial) suggest(walk.querySelector('.end'), artist, mine);
     show.late.then(more => { if (mine === visit && !saved && more.length) { pool.push(...more); drawEnd(); } });
@@ -463,13 +515,14 @@
       try { s = await Store.get(id); } catch {}
     }
     if (mine !== visit) return;
-    if (!s) { showEntrance('That show isn’t saved in this browser.'); nameBox.value = ''; return; }
+    if (!s) { resume = null; showEntrance('That show isn’t saved in this browser.'); nameBox.value = ''; return; }
     entrance.hidden = collections.hidden = true; walk.hidden = false;
     ({ artist, hung, storage } = s); saved = { id: s.id, title: s.title, saved: s.saved, place: s.place, cover: s.cover }; pool = [];
     document.title = s.title;
     controls(); hang(0); stir();
     if (stepTo) view(hung.findIndex(w => face(w) === stepTo));
     stepTo = '';
+    standAgain();
     // Shows saved before there was a wall text fetch it once, then keep it.
     if (!artist.about) Sources.about(artist).then(a => addAbout(a, mine)).catch(e => console.warn(e));
     // The same goes for what each work is made of.
@@ -543,6 +596,7 @@
       li.append(a); return li;
     }));
     if (!quiet) $('#collections-name').focus({ preventScroll: true });
+    if (resume) { collections.scrollTop = resume.top || 0; resume = null; }
   }
   $('#backup').onclick = async () => {
     const a = el('a'); a.download = 'solo-shows.json';
@@ -798,6 +852,7 @@
   // Enter pressed before this script had loaded: the browser put the name in the address instead.
   const early = new URLSearchParams(location.search).get('artist')?.trim();
   if (early) history.replaceState(null, '', location.pathname + '#' + encodeURIComponent(early));
+  recall();
   enter();
   // Someone may already be on the way out of the room, so ask the address, not the screen
   const browsing = () => location.hash === '#collections' && !collections.hidden && !link.open && !drag;
