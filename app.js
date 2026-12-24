@@ -83,18 +83,46 @@
     return [inCopyright(a) ? `${a.name}’s work is still in copyright, so there are no free pictures to show.` : `No free pictures of ${a.name}’s work yet.`, link];
   }
 
+  const toArtist = n => { const l = el('a', '', n); l.href = '#' + encodeURIComponent(n); return l; };
   // Other galleries to walk, when this one is bare
   async function suggest(box, a, mine) {
     const names = await Sources.alike(a);
     if (mine !== visit || !names.length) return;
-    box.replaceChildren(el('span', '', 'Try next'), ...names.map(n => { const l = el('a', '', n); l.href = '#' + encodeURIComponent(n); return l; }));
+    box.replaceChildren(el('span', '', 'Try next'), ...names.map(toArtist));
   }
+
+  // A few artists on the wall at each visit, dealt from a shuffled deck so nobody comes round
+  // again until everyone has been up. Artists you already have a show of are passed over.
+  const tonight = $('#tonight');
+  async function deal() {
+    const mine = visit, KEY = 'deck';
+    const have = new Set((await Store.list().catch(() => [])).map(s => s.artist.name));
+    if (mine !== visit) return;
+    let deck = [];
+    try { deck = JSON.parse(localStorage.getItem(KEY)) || []; } catch {}
+    deck = Array.isArray(deck) ? deck.filter(n => Sources.everyone.includes(n)) : [];
+    const up = [];
+    for (let left = Sources.everyone.length * 2; up.length < 5 && left; left--) {
+      if (!deck.length) {
+        deck = [...Sources.everyone];
+        for (let i = deck.length - 1; i; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+      }
+      const n = deck.pop();
+      if (!have.has(n) && !up.includes(n)) up.push(n);
+    }
+    try { localStorage.setItem(KEY, JSON.stringify(deck)); } catch {}
+    tonight.replaceChildren(...up.map(toArtist));
+    tonight.hidden = !up.length;
+  }
+  nameBox.addEventListener('input', () => tonight.classList.toggle('typing', !!nameBox.value.trim()));
 
   function showEntrance(message, extra) {
     walk.hidden = true; walk.replaceChildren(); hung = []; saved = null;
     entrance.hidden = false; collections.hidden = true;
     controls();
     $('#alike').replaceChildren();
+    tonight.hidden = true; tonight.classList.remove('typing');
+    if (!message) deal();
     status.replaceChildren(message || '', ...(extra ? [' ', extra] : []));
     document.title = 'Solo show';
     stir();

@@ -295,6 +295,16 @@ const Sources = (() => {
   }]];
   const ANYONE = 'Claude Monet, John Singer Sargent, Hokusai';
 
+  // For the entrance: everyone above, and more whose galleries are just as full.
+  const EVERYONE = [...new Set([...KIN.flatMap(([, group]) => Object.values(group)), ANYONE,
+    'Mary Cassatt, Édouard Manet, Pierre-Auguste Renoir, Camille Pissarro, Paul Gauguin, Georges Seurat, John William Waterhouse, Dante Gabriel Rossetti',
+    'William Blake, Childe Hassam, Frederic Edwin Church, Maurice Prendergast, Frans Hals, Artemisia Gentileschi, Leonardo da Vinci, Sandro Botticelli',
+    'Titian, El Greco, Albrecht Dürer, Suzanne Valadon, Félix Vallotton, Umberto Boccioni, Theo van Doesburg, Paula Modersohn-Becker, Gustave Caillebotte',
+    'Pierre Bonnard, Édouard Vuillard, Lawrence Alma-Tadema, Raphael, Jean Siméon Chardin, Albert Bierstadt, Thomas Moran, George Inness, Jan van Eyck',
+    'Hans Holbein the Younger, Jacob van Ruisdael, Rachel Ruysch, Élisabeth Vigée Le Brun, Rosa Bonheur, Eugène Delacroix, Jean-Auguste-Dominique Ingres',
+    'Peder Severin Krøyer, Ivan Shishkin, Paul Signac, Lovis Corinth, Henry Ossawa Tanner, Akseli Gallen-Kallela, Helene Schjerfbeck, László Mednyánszky, Francisco de Zurbarán',
+  ].flatMap(s => s.split(', ')))];
+
   // Three of them who share the most with this artist.
   async function alike({ id, name }) {
     const score = new Map(), names = s => s.split(', ');
@@ -311,5 +321,5 @@ const Sources = (() => {
     return [...score].sort((a, b) => b[1] - a[1]).map(s => s[0]).filter(n => plain(n) !== plain(name)).slice(0, 3);
   }
 
-  return { show, about, alike };
+  return { show, about, alike, everyone: EVERYONE };
 })();
