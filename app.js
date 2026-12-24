@@ -520,5 +520,8 @@
     if (viewing.open) { S = 1; mount(); place(); }
   });
 
+  // Enter pressed before this script had loaded: the browser put the name in the address instead.
+  const early = new URLSearchParams(location.search).get('artist')?.trim();
+  if (early) history.replaceState(null, '', location.pathname + '#' + encodeURIComponent(early));
   enter();
 }
