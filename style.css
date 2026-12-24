@@ -28,6 +28,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .intro{width:max-content;max-width:88vw;padding-top:70px;padding-left:9vw;padding-right:9vw}
 .intro h1{font-weight:500;font-size:clamp(40px,min(8.5vw,13vh),128px);line-height:1;letter-spacing:-.035em;max-width:8em;text-wrap:balance}
 .intro .life{color:var(--soft);font-size:clamp(18px,2vw,28px);margin-top:.7em}
+.scarce{max-width:min(640px,78vw)}
 .about{width:min(640px,78vw);margin-top:clamp(18px,4vh,40px);min-height:0;overflow-y:auto;scrollbar-width:none;font-size:clamp(15px,1.25vw,18px);line-height:1.55}
 .about p+p{margin-top:.9em}
 .about a{display:inline-block;padding:12px 0;color:var(--soft);font-size:15px;text-underline-offset:4px}

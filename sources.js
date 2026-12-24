@@ -215,12 +215,12 @@ const Sources = (() => {
   /* Resolves to {artist, works, late}. `works` is best-known first; `late` resolves to
      works from museums that were slower than we were willing to wait. */
   async function show(name) {
-    let artist = null, main = [], failed = 0;
-    try { artist = await findArtist(name); } catch (e) { console.warn(e); failed++; }
+    let artist = null, main = [], failed = false, shut = 0;
+    try { artist = await findArtist(name); } catch (e) { console.warn(e); failed = true; }
     const words = artist ? about(artist).catch(e => { console.warn(e); return null; }) : null;
     const known = artist?.name || name;
-    const museums = [fromChicago, fromCleveland, fromMet].map(f => f(known).catch(e => { console.warn(e); failed++; return []; }));
-    if (artist) try { main = await fromWikimedia(artist); } catch (e) { console.warn(e); failed++; }
+    const museums = [fromChicago, fromCleveland, fromMet].map(f => f(known).catch(e => { console.warn(e); shut++; return []; }));
+    if (artist) try { main = await fromWikimedia(artist); } catch (e) { console.warn(e); failed = true; }
 
     const kept = [];
     const add = list => {
@@ -239,7 +239,8 @@ const Sources = (() => {
     const inTime = add(early.splice(0));
     // anything pushed into `early` after this point is a late arrival
     const lateDone = Promise.all(museums).then(() => (late.push(...add(early)), late));
-    return { artist: artist || { name: inTime[0]?.artist || name }, works: [...famous, ...inTime, ...rest], late: lateDone, words, failed };
+    return { artist: artist || { name: inTime[0]?.artist || name }, works: [...famous, ...inTime, ...rest], late: lateDone, words,
+      failed: failed || shut === museums.length }; // one museum being shut doesn't mean the search didn't work
   }
   return { show, about };
 })();

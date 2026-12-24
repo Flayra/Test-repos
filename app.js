@@ -89,7 +89,7 @@
     if (!show.works.length) {
       showEntrance(show.failed
         ? 'The collections couldn’t be reached just now. Check your connection and press Enter to try again.'
-        : 'No pictures found for that name. Check the spelling; if it’s right, the work is probably still in copyright and museums can’t share it freely.');
+        : 'No freely shared pictures found. If the spelling is right, the work is probably still in copyright.');
       return nameBox.focus();
     }
     ({ artist, works: pool } = show);
@@ -150,6 +150,7 @@
     const life = artist.born && artist.died ? `${artist.born}–${artist.died}` : artist.born ? `Born ${artist.born}` : '';
     const line = [saved && saved.title !== artist.name ? artist.name : '', life, n ? `Room ${n + 1}` : ''].filter(Boolean).join(', ');
     if (line) intro.append(el('p', 'life', line));
+    if (scarce()) intro.append(el('p', 'life scarce', 'Most of this work is still in copyright, so few pictures can be shown.'));
     if (!n) drawAbout(intro);
     const nodes = hung.map(w => {
       const node = el('article', 'work'), hook = el('button', 'hang'), img = el('img'), text = el('div', 'label');
@@ -169,6 +170,13 @@
     nodes.forEach(x => near.observe(x));
     walk.focus({ preventScroll: true });
     look();
+  }
+
+  // Copyright usually lasts 70 years after the artist's death. Say so when it has left the room bare.
+  // Not in a saved show: there, a short wall is the visitor's choice.
+  function scarce() {
+    const now = new Date().getFullYear(), { born, died } = artist;
+    return !saved && pool.length < 12 && (died ? died + 70 >= now : born > now - 100);
   }
 
   function drawAbout(intro) {
