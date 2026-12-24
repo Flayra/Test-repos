@@ -25,9 +25,12 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #walk::-webkit-scrollbar{display:none}
 @keyframes arrive{from{opacity:0}}
 .intro,.end{flex:none;display:flex;flex-direction:column;justify-content:center;padding-bottom:9vh}
-.intro{width:max-content;max-width:78vw;padding-left:9vw;padding-right:9vw}
-.intro h1{font-weight:500;font-size:clamp(44px,8.5vw,128px);line-height:1;letter-spacing:-.035em;max-width:8em;text-wrap:balance}
-.intro p{color:var(--soft);font-size:clamp(18px,2vw,28px);margin-top:.7em}
+.intro{width:max-content;max-width:88vw;padding-top:70px;padding-left:9vw;padding-right:9vw}
+.intro h1{font-weight:500;font-size:clamp(40px,min(8.5vw,13vh),128px);line-height:1;letter-spacing:-.035em;max-width:8em;text-wrap:balance}
+.intro .life{color:var(--soft);font-size:clamp(18px,2vw,28px);margin-top:.7em}
+.about{width:min(640px,78vw);margin-top:clamp(18px,4vh,40px);min-height:0;overflow-y:auto;scrollbar-width:none;font-size:clamp(15px,1.25vw,18px);line-height:1.55}
+.about p+p{margin-top:.9em}
+.about a{display:inline-block;padding:12px 0;color:var(--soft);font-size:15px;text-underline-offset:4px}
 .work{flex:none;display:flex;align-items:center;gap:28px;padding:0 7vw 9vh;opacity:.35;transition:opacity .9s;
   background:radial-gradient(closest-side,var(--pool),transparent) 50% 42%/100% 100% no-repeat}
 .work.here,.work:focus-within{opacity:1}
@@ -79,19 +82,32 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .label b{-webkit-line-clamp:2}
   .controls{right:16px;gap:18px}
 }
+@media(max-width:700px){.intro h1{font-size:40px}.intro{padding-inline:6vw}.about{line-height:1.45}}
 @media(pointer:coarse){#walk{scroll-snap-type:x proximity}.work{scroll-snap-align:center}}
 @media(prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition:none!important}}
 
-/* Saved shows, on the entrance wall */
 #entrance{overflow-y:auto;grid-template-rows:1fr auto;padding-bottom:max(3vh,env(safe-area-inset-bottom))}
 #ask{align-self:center;padding-top:8vh}
-#shelf{text-align:center;color:var(--soft);font-size:15px;max-width:900px}
-#saved{list-style:none;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 34px;font-size:clamp(18px,1.7vw,22px)}
-#saved a{display:inline-block;padding:9px 0;color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
-#saved a:hover{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px}
-#shelf p{margin-top:10px;display:flex;justify-content:center;flex-wrap:wrap;gap:0 26px}
-#shelf button,#arrange button{min-height:44px}
-#shelf button:hover{color:var(--ink)}
+#to-collections{color:var(--soft);font-size:17px;text-decoration:none;padding:11px 16px}
+#to-collections:hover{color:var(--ink)}
+
+/* Collections: one small room, each show hung as its opening picture */
+#collections{height:100%;overflow:hidden auto;padding:max(12vh,84px) max(7vw,20px) 8vh;animation:arrive .9s ease both}
+#collections h1{font-weight:500;font-size:clamp(32px,4.4vw,64px);line-height:1.05;letter-spacing:-.03em;outline:0}
+#none{color:var(--soft);font-size:18px;margin-top:18px;max-width:34em}
+#saved{list-style:none;padding:0;margin-top:clamp(36px,7vh,80px);display:flex;flex-wrap:wrap;align-items:flex-end;gap:clamp(48px,8vh,88px) clamp(32px,6vw,100px);--h:clamp(190px,34vh,340px)}
+#saved li{width:min(100%,max(210px,calc(var(--ar)*var(--h))));max-width:min(100%,620px)}
+#saved a{display:block;color:var(--soft);text-decoration:none;font-size:15px;line-height:1.4}
+#saved .cover{display:block;width:min(100%,calc(var(--ar)*var(--h)));aspect-ratio:var(--ar);background:var(--pool);box-shadow:0 1px 2px var(--cast),0 18px 36px -14px var(--cast);transition:transform .6s cubic-bezier(.2,.7,.2,1)}
+#saved a:hover .cover{transform:translateY(-5px)}
+#saved b{display:block;margin-top:20px;color:var(--ink);font-size:21px;font-weight:500;letter-spacing:-.01em;overflow-wrap:anywhere}
+#saved .more{display:flex;gap:8px;margin-top:14px;height:44px;overflow:hidden}
+#saved .more img{height:44px;width:auto;opacity:.6;transition:opacity .4s}
+#saved a:hover .more img,#saved a:focus-visible .more img{opacity:1}
+#collections footer{margin-top:clamp(56px,10vh,110px);display:flex;flex-wrap:wrap;gap:0 26px;color:var(--soft);font-size:15px}
+#collections footer button,#arrange button{min-height:44px}
+#collections footer button:hover{color:var(--ink)}
+#news{flex-basis:100%}
 .missing{display:grid;place-items:center;background:var(--pool);box-shadow:inset 0 0 0 1px var(--skirt);cursor:default;color:var(--soft);font-size:15px}
 .missing::after{content:"Picture can’t be reached right now";padding:12px}
 .missing img{display:none!important}
@@ -120,6 +136,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #stored{margin-top:64px;color:var(--soft);font-size:15px}
 #stored h2{font-size:22px;font-weight:500;color:var(--ink);letter-spacing:-.01em}
 #store{margin-top:20px}
-@media(max-width:700px){.card{--h:112px}#store .card{--h:80px}[data-do=full]{display:none}.controls{gap:16px}#wall{gap:20px 14px}}
+@media(max-width:700px){.card{--h:112px}#store .card{--h:80px}[data-do=full]{display:none}.controls{gap:12px;font-size:14px}#wall{gap:20px 14px}}
 #stage{outline:0}
 .zoomed .controls:not(:focus-within),.zoomed .step:not(:focus-visible){opacity:0;pointer-events:none}

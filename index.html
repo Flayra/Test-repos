@@ -16,10 +16,14 @@
     <input id="name" name="artist" placeholder="Artist’s name" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" autofocus>
     <p id="status" role="status"></p>
   </form>
-  <section id="shelf" aria-label="Saved shows">
-    <ul id="saved"></ul>
-    <p><button id="backup">Back up saved shows</button><button id="restore">Restore a backup</button><input id="file" type="file" accept=".json,application/json" hidden></p>
-  </section>
+  <a id="to-collections" href="#collections">Your collections</a>
+</main>
+
+<main id="collections" aria-labelledby="collections-name" hidden>
+  <h1 id="collections-name" tabindex="-1">Your collections</h1>
+  <p id="none">Nothing here yet. Open an artist and choose Save, and the show will hang in this room.</p>
+  <ul id="saved"></ul>
+  <footer><button id="backup">Back up saved shows</button><button id="restore">Restore a backup</button><input id="file" type="file" accept=".json,application/json" hidden><p id="news" role="status"></p></footer>
 </main>
 
 <main id="walk" tabindex="-1" aria-label="Gallery" hidden></main>
@@ -43,7 +47,7 @@
   <section id="stored"><h2>Not on the wall</h2><p>Choose a picture to hang it at the end.</p><ol id="store"></ol></section>
 </dialog>
 
-<nav class="controls" id="controls"><button data-do="save">Save</button><button data-do="arrange">Arrange</button><button data-do="leave">Another artist</button><button data-do="lights"></button><button data-do="full">Full screen</button></nav>
+<nav class="controls" id="controls"><button data-do="save">Save</button><button data-do="collections">Collections</button><button data-do="arrange">Arrange</button><button data-do="leave">Another artist</button><button data-do="lights"></button><button data-do="full">Full screen</button></nav>
 <script src="sources.js"></script>
 <script src="store.js"></script>
 <script src="app.js"></script>

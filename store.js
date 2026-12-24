@@ -21,10 +21,11 @@ const Store = (() => {
     title: text(w.title) || 'Untitled', artist: text(w.artist), date: text(w.date), year: Number.isFinite(w.year) ? w.year : null,
     ar: w.ar, sizes: w.sizes.map(([s, u]) => [s, u]), thumb: https(w.thumb) ? w.thumb : w.sizes[0][1],
   });
+  const cleanAbout = a => (Array.isArray(a?.text) ? { text: a.text.slice(0, 2).map(text), page: https(a.page) ? a.page : '' } : null);
   const sound = w => w && w.ar > 0 && Number.isFinite(w.ar) && Array.isArray(w.sizes) && w.sizes.length > 0
     && w.sizes.every(s => Array.isArray(s) && s[0] > 0 && https(s[1]));
   const clean = s => ({
-    id: String(s.id), title: text(s.title) || 'Untitled show', artist: { name: text(s.artist?.name), born: +s.artist?.born || null, died: +s.artist?.died || null },
+    id: String(s.id), title: text(s.title) || 'Untitled show', artist: { name: text(s.artist?.name), born: +s.artist?.born || null, died: +s.artist?.died || null, about: cleanAbout(s.artist?.about) },
     saved: +s.saved || Date.now(), hung: s.hung.filter(sound).map(cleanWork), storage: s.storage.filter(sound).map(cleanWork),
   });
   const valid = s => s && /^[a-z0-9]{4,40}$/.test(s.id) && Array.isArray(s.hung) && Array.isArray(s.storage);

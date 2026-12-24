@@ -1,8 +1,13 @@
 /* Finds an artist and their works in open collections. No keys, no server.
    Work: {title, artist, date, year, ar, sizes:[[width,url]…] ascending, thumb, rank} */
 const Sources = (() => {
-  const getJSON = async (url, ms = 20000) => {
+  const getJSON = async (url, ms = 20000, tries = 3) => {
     const r = await fetch(url, { signal: AbortSignal.timeout(ms) });
+    const wait = +r.headers.get('retry-after');
+    if (r.status === 429 && tries > 1 && wait > 0 && wait <= 5) { // asked to slow down, briefly: do
+      await new Promise(ok => setTimeout(ok, wait * 1000 + 200));
+      return getJSON(url, ms, tries - 1);
+    }
     if (!r.ok) throw new Error(`${r.status} from ${new URL(url).host}`);
     return r.json();
   };
@@ -17,12 +22,13 @@ const Sources = (() => {
   async function findArtist(name) {
     const pick = async ids => {
       if (!ids.length) return null;
-      const [a] = await sparql(`SELECT ?a ?aLabel ?born ?died (COUNT(DISTINCT ?w) AS ?n) WHERE {
+      const [a] = await sparql(`SELECT ?a ?aLabel ?born ?died (SAMPLE(?p) AS ?page) (COUNT(DISTINCT ?w) AS ?n) WHERE {
         VALUES ?a { ${ids.map(i => 'wd:' + i).join(' ')} } ?w wdt:P170 ?a; wdt:P18 ?i.
         OPTIONAL { ?a wdt:P569 ?born } OPTIONAL { ?a wdt:P570 ?died }
+        OPTIONAL { ?p schema:about ?a; schema:isPartOf <https://en.wikipedia.org/> }
         SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,fr,de,nl,it,es" }
       } GROUP BY ?a ?aLabel ?born ?died ORDER BY DESC(?n) LIMIT 1`);
-      return a && { id: a.a.value.split('/').pop(), name: a.aLabel.value, born: yearOf(a.born?.value), died: yearOf(a.died?.value) };
+      return a && { id: a.a.value.split('/').pop(), name: a.aLabel.value, born: yearOf(a.born?.value), died: yearOf(a.died?.value), page: a.page?.value || null };
     };
     let hit;
     try {
@@ -41,6 +47,31 @@ const Sources = (() => {
     if (!words) return null;
     const loose = await wikidata({ action: 'query', list: 'search', srsearch: `${words} haswbstatement:P31=Q5`, srlimit: 20 });
     return pick((loose.query?.search || []).map(s => s.title));
+  }
+
+  // The first two paragraphs of the artist's Wikipedia article, trimmed to fit on a wall.
+  async function about(artist) {
+    const page = artist.page || (await findArtist(artist.name))?.page;
+    if (!page?.startsWith('https://en.wikipedia.org/wiki/')) return { text: [], page: '' };
+    const name = page.split('/wiki/')[1];
+    let words;
+    try {
+      const { query } = await getJSON(q('https://en.wikipedia.org/w/api.php', {
+        action: 'query', format: 'json', origin: '*', prop: 'extracts', exintro: 1, explaintext: 1, redirects: 1, titles: decodeURIComponent(name),
+      }));
+      words = Object.values(query.pages)[0]?.extract;
+    } catch (e) { // busy: the summary service has the first paragraph
+      console.warn(e);
+      words = (await getJSON('https://en.wikipedia.org/api/rest_v1/page/summary/' + name)).extract;
+    }
+    const text = (words || '').split(/\n+/).map(p => {
+      // Pronunciations read badly on a wall
+      p = p.replace(/\([^()]*(\[[^\]]*\]|\blisten\b)[^()]*\)/g, '').replace(/\s+/g, ' ').replace(/ ([,.;])/g, '$1').trim();
+      if (p.length <= 520) return p;
+      const ends = [...p.matchAll(/[a-z\d)”"][.!?]["”]?(?= [A-Z])/g)].map(m => m.index + m[0].length).filter(n => n > 120);
+      return p.slice(0, ends.filter(n => n <= 520).pop() || ends[0] || p.length);
+    }).filter(p => p.length > 40).slice(0, 2);
+    return { text, page };
   }
 
   function dateText(iso, precision, circa) {
@@ -186,6 +217,7 @@ const Sources = (() => {
   async function show(name) {
     let artist = null, main = [], failed = 0;
     try { artist = await findArtist(name); } catch (e) { console.warn(e); failed++; }
+    const words = artist ? about(artist).catch(e => { console.warn(e); return null; }) : null;
     const known = artist?.name || name;
     const museums = [fromChicago, fromCleveland, fromMet].map(f => f(known).catch(e => { console.warn(e); failed++; return []; }));
     if (artist) try { main = await fromWikimedia(artist); } catch (e) { console.warn(e); failed++; }
@@ -207,7 +239,7 @@ const Sources = (() => {
     const inTime = add(early.splice(0));
     // anything pushed into `early` after this point is a late arrival
     const lateDone = Promise.all(museums).then(() => (late.push(...add(early)), late));
-    return { artist: artist || { name: inTime[0]?.artist || name }, works: [...famous, ...inTime, ...rest], late: lateDone, failed };
+    return { artist: artist || { name: inTime[0]?.artist || name }, works: [...famous, ...inTime, ...rest], late: lateDone, words, failed };
   }
-  return { show };
+  return { show, about };
 })();

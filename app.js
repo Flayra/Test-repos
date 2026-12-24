@@ -1,6 +1,6 @@
 {
   const $ = s => document.querySelector(s), root = document.documentElement;
-  const entrance = $('#entrance'), ask = $('#ask'), nameBox = $('#name'), status = $('#status'), walk = $('#walk');
+  const entrance = $('#entrance'), ask = $('#ask'), nameBox = $('#name'), status = $('#status'), walk = $('#walk'), collections = $('#collections');
   const viewing = $('#viewing'), stage = $('#stage'), frame = $('#frame'), picture = $('#picture');
   const ROOM = 60, calm = matchMedia('(prefers-reduced-motion:reduce)');
   const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text || '' });
@@ -20,6 +20,7 @@
     lights: () => setLights(root.dataset.room === 'dark' ? 'light' : 'dark'),
     full: () => (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen?.())?.catch(() => {}),
     leave: () => { location.hash = ''; },
+    collections: () => { location.hash = 'collections'; },
     back: () => viewing.close(),
     save: () => keep(),
     arrange: () => openArrange(),
@@ -32,7 +33,7 @@
   const stir = () => {
     root.classList.remove('still');
     clearTimeout(stillTimer);
-    if (!entrance.hidden || matchMedia('(pointer:coarse)').matches) return;
+    if (walk.hidden || matchMedia('(pointer:coarse)').matches) return;
     stillTimer = setTimeout(() => root.classList.add('still'), 2500);
   };
   ['pointermove', 'pointerdown', 'keydown'].forEach(t => addEventListener(t, stir));
@@ -49,9 +50,8 @@
 
   function showEntrance(message) {
     walk.hidden = true; walk.replaceChildren(); hung = []; saved = null;
-    entrance.hidden = false;
+    entrance.hidden = false; collections.hidden = true;
     controls();
-    drawShelf();
     status.textContent = message || '';
     document.title = 'Solo show';
     stir();
@@ -63,6 +63,7 @@
     try { wanted = decodeURIComponent(wanted); } catch {}
     if (viewing.open) viewing.close();
     if (arrange.open) arrange.close();
+    if (wanted === 'collections') return showCollections(mine);
     if (wanted.startsWith('show=')) return openSaved(wanted.slice(5), mine);
     showEntrance(wanted ? 'Hanging the pictures…' : '');
     nameBox.value = wanted;
@@ -82,6 +83,7 @@
     document.title = artist.name;
     hang(0);
     stir();
+    show.words?.then(a => addAbout(a, mine));
     show.late.then(more => { if (mine === visit && !saved && more.length) { pool.push(...more); drawEnd(); } });
   }
 
@@ -131,7 +133,8 @@
     intro.append(el('h1', '', saved ? saved.title : artist.name));
     const life = artist.born && artist.died ? `${artist.born}–${artist.died}` : artist.born ? `Born ${artist.born}` : '';
     const line = [saved && saved.title !== artist.name ? artist.name : '', life, n ? `Room ${n + 1}` : ''].filter(Boolean).join(', ');
-    if (line) intro.append(el('p', '', line));
+    if (line) intro.append(el('p', 'life', line));
+    if (!n) drawAbout(intro);
     const nodes = hung.map(w => {
       const node = el('article', 'work'), hook = el('button', 'hang'), img = el('img'), text = el('div', 'label');
       hook.setAttribute('aria-label', `View ${w.title} framed`);
@@ -151,6 +154,26 @@
     look();
   }
 
+  function drawAbout(intro) {
+    const { text, page } = artist.about || {};
+    if (!text?.length) return;
+    const box = el('div', 'about'), from = el('a', '', 'From Wikipedia');
+    from.href = page; from.target = '_blank'; from.rel = 'noopener';
+    box.append(...text.map(t => el('p', '', t)), from);
+    intro.append(box);
+  }
+  function addAbout(about, mine) {
+    if (mine !== visit || !about) return;
+    artist.about = about;
+    if (saved) keep();
+    const intro = walk.querySelector('.intro');
+    if (!intro || room || !about.text.length || intro.querySelector('.about')) return;
+    const was = intro.offsetWidth, x = walk.scrollLeft;
+    drawAbout(intro);
+    const grew = intro.offsetWidth - was; // don't move the picture someone is already looking at
+    if (x > was / 2 && grew) { walk.scrollLeft = x + grew; at += grew; goal += grew; }
+  }
+
   function drawEnd() {
     const end = walk.querySelector('.end');
     if (!end) return;
@@ -158,7 +181,9 @@
     if (!saved && pool.length > (room + 1) * ROOM) {
       const b = el('button', '', 'Next room'); b.onclick = () => hang(room + 1); end.append(b);
     }
-    const b = el('button', '', 'Another artist'); b.dataset.do = 'leave'; end.append(b);
+    for (const [name, what] of [saved && ['Your collections', 'collections'], ['Another artist', 'leave']].filter(Boolean)) {
+      const b = el('button', '', name); b.dataset.do = what; end.append(b);
+    }
   }
 
   let goal = 0, moving = false;
@@ -301,8 +326,10 @@
   /* ---------- saving and arranging ---------- */
   const arrange = $('#arrange'), wall = $('#wall'), store = $('#store'), title = $('#show-name');
   function controls() {
-    const inside = entrance.hidden;
-    for (const k of ['leave', 'arrange']) $(`#controls [data-do=${k}]`).hidden = !inside;
+    const inside = !walk.hidden;
+    $('#controls [data-do=leave]').hidden = !entrance.hidden;
+    $('#controls [data-do=arrange]').hidden = !inside;
+    $('#controls [data-do=collections]').hidden = !inside || !saved;
     $('#controls [data-do=save]').hidden = !inside || !!saved;
     $('#viewing [data-do=takeDown]').hidden = !saved;
   }
@@ -330,20 +357,44 @@
     let s; try { s = await Store.get(id); } catch (e) { console.warn(e); }
     if (mine !== visit) return;
     if (!s) { showEntrance('That show isn’t saved in this browser.'); nameBox.value = ''; return; }
-    entrance.hidden = true; walk.hidden = false;
+    entrance.hidden = collections.hidden = true; walk.hidden = false;
     ({ artist, hung, storage } = s); saved = { id: s.id, title: s.title, saved: s.saved }; pool = [];
     document.title = s.title;
     controls(); hang(0); stir();
+    // Shows saved before there was a wall text fetch it once, then keep it.
+    if (!artist.about) Sources.about(artist).then(a => addAbout(a, mine)).catch(e => console.warn(e));
   }
 
-  async function drawShelf() {
+  async function showCollections(mine) {
     await writing;
-    let shows = [];
-    try { shows = await Store.list(); } catch (e) { console.warn(e); }
-    $('#backup').hidden = !shows.length;
+    let shows = [], reached = true;
+    try { shows = await Store.list(); } catch (e) { console.warn(e); reached = false; }
+    if (mine !== visit) return;
+    walk.hidden = entrance.hidden = true; walk.replaceChildren(); hung = []; saved = null;
+    collections.hidden = false;
+    document.title = 'Your collections';
+    controls(); stir();
+    $('#news').textContent = reached ? '' : 'This browser won’t let the page keep saved shows. Private windows can cause this.';
+    $('#none').hidden = !!shows.length; $('#backup').hidden = !shows.length;
+    // Shows by the same artist hang side by side, in the order they were saved.
+    shows.sort((a, b) => a.artist.name.localeCompare(b.artist.name) || a.saved - b.saved);
     $('#saved').replaceChildren(...shows.map(s => {
-      const li = el('li'), a = el('a', '', s.title); a.href = '#show=' + s.id; li.append(a); return li;
+      const li = el('li'), a = el('a'), [first, ...rest] = s.hung, n = s.hung.length;
+      a.href = '#show=' + s.id;
+      li.style.setProperty('--ar', first ? Math.max(.4, Math.min(3, first.ar)) : 1);
+      const small = (w, cls) => {
+        const img = el('img', cls); img.alt = ''; img.loading = 'lazy';
+        const from = [cls ? w.sizes[0][1] : w.thumb, w.thumb, w.sizes[0][1]];
+        img.onerror = () => { from.shift(); if (from.length) img.src = from[0]; else if (cls) img.replaceWith(el('span', cls)); else img.remove(); };
+        img.src = from[0]; return img;
+      };
+      const more = el('span', 'more'); more.append(...rest.slice(0, 6).map(w => small(w, '')));
+      a.append(first ? small(first, 'cover') : el('span', 'cover'), el('b', '', s.title));
+      a.append([s.title === s.artist.name ? '' : s.artist.name, `${n} ${n === 1 ? 'work' : 'works'}`].filter(Boolean).join(', '));
+      if (rest.length) a.append(more);
+      li.append(a); return li;
     }));
+    $('#collections-name').focus({ preventScroll: true });
   }
   $('#backup').onclick = async () => {
     const a = el('a'); a.download = 'solo-shows.json';
@@ -355,9 +406,10 @@
     const f = e.target.files[0]; if (!f) return;
     try {
       const n = await Store.restore(await f.text());
-      status.textContent = n ? `Restored ${n} ${n === 1 ? 'show' : 'shows'}.` : 'Every show in that backup is already here.';
-    } catch (err) { console.warn(err); status.textContent = 'That file isn’t a backup of saved shows.'; }
-    e.target.value = ''; drawShelf();
+      await showCollections(visit);
+      $('#news').textContent = n ? `Restored ${n} ${n === 1 ? 'show' : 'shows'}.` : 'Every show in that backup is already here.';
+    } catch (err) { console.warn(err); $('#news').textContent = 'That file isn’t a backup of saved shows.'; }
+    e.target.value = '';
   };
 
   function card(w, up) {
@@ -403,7 +455,7 @@
   }
   arrange.addEventListener('close', () => {
     drop();
-    if (!touched || entrance.hidden === false || !saved) return;
+    if (!touched || walk.hidden || !saved) return;
     document.title = saved.title;
     hang(0);
     if (hung.includes(stood)) { walk.scrollLeft = goal = spot(stood); look(); }
@@ -420,7 +472,7 @@
     const { id } = saved;
     await writing;
     try { await Store.remove(id); } catch (e) { return trouble(e); }
-    touched = false; arrange.close(); location.hash = '';
+    touched = false; arrange.close(); act.collections();
   };
 
   function takeDown() {
@@ -503,6 +555,7 @@
     const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (e.key === 'l') act.lights();
     else if (e.key === 'f') act.full();
+    else if (walk.hidden) return;
     else if (viewing.open) {
       if (d) turn(d); else if (e.key === '+' || e.key === '=') zoom(S * 1.5); else if (e.key === '-') zoom(S / 1.5); else return;
     } else if (d) {
