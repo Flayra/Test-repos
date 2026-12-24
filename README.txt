@@ -15,11 +15,17 @@ up close (scroll or pinch for more, drag to look around). Esc steps back.
 L switches the lights, F goes full screen.
 
 Collections is a room of your saved shows, each hung as its first picture; put another
-picture first in Arrange to change it. Saved shows live in this browser (IndexedDB) as a full copy of the works and their
-order, so reopening one never searches again. The picture files themselves still load
-from the museums. "Back up saved shows" downloads a file you can restore anywhere.
+picture first in Arrange to change it. A saved show is a full copy of the works, their
+order and the wall text, so reopening one never searches again. The picture files
+themselves still load from the museums.
+
+Shows are kept in the browser (IndexedDB) and, once you connect GitHub in the Collections
+room, copied to the "collections" branch of this repo, one file per show. This repo is
+public, so those are too. The key is a fine-grained token limited to this repo and is kept
+only in the browser. "Back up saved shows" also downloads them all as one file.
 
 index.html, style.css   the page
 sources.js              finding artists and works
-store.js                saved shows
+store.js                saved shows in the browser
+sync.js                 copying them to GitHub
 app.js                  the walk, the framed view, arranging

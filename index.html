@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; base-uri 'none'">
 <title>Solo show</title>
 <meta name="description" content="Type an artist's name and walk through a gallery devoted to them.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -22,9 +23,26 @@
 <main id="collections" aria-labelledby="collections-name" hidden>
   <h1 id="collections-name" tabindex="-1">Your collections</h1>
   <p id="none">Nothing here yet. Open an artist and choose Save, and the show will hang in this room.</p>
+  <p id="shelf-how">Drag to reorder, or select one and use the arrow keys.</p>
   <ul id="saved"></ul>
-  <footer><button id="backup">Back up saved shows</button><button id="restore">Restore a backup</button><input id="file" type="file" accept=".json,application/json" hidden><p id="news" role="status"></p></footer>
+  <p id="shelf-said" role="status"></p>
+  <footer><p id="where" role="status"></p><button id="connect">Save to GitHub</button><button id="backup">Back up saved shows</button><button id="restore">Restore a backup</button><input id="file" type="file" accept=".json,application/json" hidden><p id="news" role="status"></p></footer>
 </main>
+
+<dialog id="link" aria-labelledby="link-name">
+  <form id="link-form" method="dialog">
+    <h2 id="link-name">Save to GitHub</h2>
+    <p>Shows you save will go to your GitHub repo and appear on every device. The repo is public, so anyone can see them.</p>
+    <ol>
+      <li><a id="key-page" target="_blank" rel="noopener">Create a key on GitHub</a>. Under Repository access, choose Only select repositories and pick <b id="repo-name"></b>. Contents should be set to Read and write.</li>
+      <li>Copy the key and paste it here. It stays in this browser.</li>
+    </ol>
+    <label for="key">GitHub key</label>
+    <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+    <p id="key-news" role="status"></p>
+    <nav><button type="submit" id="key-save">Connect</button><button type="button" id="key-forget">Disconnect this device</button><button type="button" id="key-close">Cancel</button></nav>
+  </form>
+</dialog>
 
 <main id="walk" tabindex="-1" aria-label="Gallery" hidden></main>
 
@@ -50,6 +68,7 @@
 <nav class="controls" id="controls"><button data-do="save">Save</button><button data-do="collections">Collections</button><button data-do="arrange">Arrange</button><button data-do="leave">Another artist</button><button data-do="lights"></button><button data-do="full">Full screen</button></nav>
 <script src="sources.js"></script>
 <script src="store.js"></script>
+<script src="sync.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

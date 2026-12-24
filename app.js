@@ -348,39 +348,78 @@
       controls(); drawEnd();
     }
     const copy = structuredClone({ ...saved, artist, hung: hung.map(bare), storage: storage.map(bare) });
-    return (writing = writing.then(() => Store.put(copy)).catch(trouble));
+    return (writing = writing.then(() => Store.put(copy)).then(() => Sync.soon()).catch(trouble));
   }
   const bare = ({ node, ...w }) => w;
 
   async function openSaved(id, mine) {
     await writing;
     let s; try { s = await Store.get(id); } catch (e) { console.warn(e); }
+    if (!s) { // perhaps saved on another device
+      await Sync.now();
+      try { s = await Store.get(id); } catch {}
+    }
     if (mine !== visit) return;
     if (!s) { showEntrance('That show isn’t saved in this browser.'); nameBox.value = ''; return; }
     entrance.hidden = collections.hidden = true; walk.hidden = false;
-    ({ artist, hung, storage } = s); saved = { id: s.id, title: s.title, saved: s.saved }; pool = [];
+    ({ artist, hung, storage } = s); saved = { id: s.id, title: s.title, saved: s.saved, place: s.place }; pool = [];
     document.title = s.title;
     controls(); hang(0); stir();
     // Shows saved before there was a wall text fetch it once, then keep it.
     if (!artist.about) Sources.about(artist).then(a => addAbout(a, mine)).catch(e => console.warn(e));
   }
 
-  async function showCollections(mine) {
+  // Where the shows are kept, in plain words
+  async function drawWhere() {
+    let waiting = 0; try { waiting = (await Store.notes()).filter(n => n.dirty || n.gone).length; } catch {}
+    const on = !!Sync.getKey(), some = `${waiting} ${waiting === 1 ? 'change is' : 'changes are'}`;
+    $('#where').textContent = !Sync.allowed ? 'Shows saved here stay in this browser.'
+      : Sync.state === 'key' ? 'GitHub no longer accepts this key. Connect again to keep saving.'
+      : Sync.state === 'denied' && on ? 'This key can’t write to the repo. Connect again with Contents set to Read and write.'
+      : !on ? (waiting ? `${some} only in this browser. Connect GitHub to save them.` : '')
+      : Sync.state === 'busy' ? 'Saving to GitHub…'
+      : waiting ? `${some} not on GitHub yet. They’ll go when it can be reached.` : 'Everything is saved to GitHub.';
+    $('#connect').hidden = !Sync.allowed;
+    $('#connect').textContent = on ? 'GitHub connection' : 'Save to GitHub';
+  }
+  const link = $('#link');
+  $('#key-page').href = Sync.keyPage; $('#repo-name').textContent = Sync.repo;
+  $('#connect').onclick = () => { $('#key').value = ''; $('#key-news').textContent = ''; $('#key-forget').hidden = !Sync.getKey(); link.showModal(); };
+  $('#key-close').onclick = () => link.close();
+  $('#key-forget').onclick = () => { Sync.setKey(''); link.close(); drawWhere(); };
+  $('#link-form').onsubmit = async e => {
+    e.preventDefault();
+    const key = $('#key').value.trim(), news = $('#key-news');
+    if (!/^github_pat_\w+$/.test(key)) { news.textContent = 'That isn’t a fine-grained key. It should start with github_pat_.'; return; }
+    const before = Sync.getKey();
+    try { Sync.setKey(key); } catch { news.textContent = 'This browser won’t keep the key. Private windows can cause this.'; return; }
+    news.textContent = 'Connecting…';
+    await Sync.now(); if (Sync.state !== 'done') await Sync.now();
+    if (Sync.state === 'done') { link.close(); return showCollections(visit); }
+    if (Sync.state === 'later') { news.textContent = 'GitHub couldn’t be reached. The key is kept and will be tried again.'; return; }
+    Sync.setKey(before);
+    news.textContent = Sync.state === 'key' ? 'GitHub didn’t accept that key. Copy it again in full.' : 'That key can’t write to the repo. Check that it’s selected and Contents is Read and write.';
+  };
+
+  let shelf = '';
+  const shelfOf = shows => JSON.stringify(shows.map(s => [s.id, s.place, s.title, s.hung]));
+
+  async function showCollections(mine, quiet) {
     await writing;
     let shows = [], reached = true;
     try { shows = await Store.list(); } catch (e) { console.warn(e); reached = false; }
     if (mine !== visit) return;
     walk.hidden = entrance.hidden = true; walk.replaceChildren(); hung = []; saved = null;
+    shelf = shelfOf(shows);
     collections.hidden = false;
     document.title = 'Your collections';
-    controls(); stir();
-    $('#news').textContent = reached ? '' : 'This browser won’t let the page keep saved shows. Private windows can cause this.';
+    controls(); stir(); drawWhere(); if (!quiet) Sync.soon(0);
+    if (!quiet || !reached) $('#news').textContent = reached ? '' : 'This browser won’t let the page keep saved shows. Private windows can cause this.';
     $('#none').hidden = !!shows.length; $('#backup').hidden = !shows.length;
-    // Shows by the same artist hang side by side, in the order they were saved.
-    shows.sort((a, b) => a.artist.name.localeCompare(b.artist.name) || a.saved - b.saved);
+    $('#shelf-how').hidden = shows.length < 2;
     $('#saved').replaceChildren(...shows.map(s => {
       const li = el('li'), a = el('a'), [first, ...rest] = s.hung, n = s.hung.length;
-      a.href = '#show=' + s.id;
+      a.href = '#show=' + s.id; li.show = { id: s.id, title: s.title, place: s.place };
       li.style.setProperty('--ar', first ? Math.max(.4, Math.min(3, first.ar)) : 1);
       const small = (w, cls) => {
         const img = el('img', cls); img.alt = ''; img.loading = 'lazy';
@@ -394,7 +433,7 @@
       if (rest.length) a.append(more);
       li.append(a); return li;
     }));
-    $('#collections-name').focus({ preventScroll: true });
+    if (!quiet) $('#collections-name').focus({ preventScroll: true });
   }
   $('#backup').onclick = async () => {
     const a = el('a'); a.download = 'solo-shows.json';
@@ -406,7 +445,7 @@
     const f = e.target.files[0]; if (!f) return;
     try {
       const n = await Store.restore(await f.text());
-      await showCollections(visit);
+      await showCollections(visit); Sync.soon();
       $('#news').textContent = n ? `Restored ${n} ${n === 1 ? 'show' : 'shows'}.` : 'Every show in that backup is already here.';
     } catch (err) { console.warn(err); $('#news').textContent = 'That file isn’t a backup of saved shows.'; }
     e.target.value = '';
@@ -472,6 +511,7 @@
     const { id } = saved;
     await writing;
     try { await Store.remove(id); } catch (e) { return trouble(e); }
+    saved = null; Sync.soon();
     touched = false; arrange.close(); act.collections();
   };
 
@@ -483,33 +523,50 @@
     present(Math.min(seen, hung.length - 1)); look();
   }
 
-  // Dragging: at once with a mouse, after a short hold on a touch screen so the page still scrolls.
-  let drag = null;
-  wall.addEventListener('pointerdown', e => {
-    const li = e.target.closest('.pic')?.parentElement;
-    if (!li || e.button || drag) return;
-    drag = { li, id: e.pointerId, x: e.clientX, y: e.clientY, live: false };
-    if (e.pointerType === 'touch') drag.hold = setTimeout(pick, 300);
-  });
+  // Reordering a list by dragging or with the arrow keys; paintings and collections share it.
+  // A mouse drags at once; a touch screen needs a short hold, so the page still scrolls.
+  let drag = null, justDropped = false;
+  function reorderable(list, { grip, scroller, top, moved }) {
+    const item = e => { const g = e.target.closest(grip); return g && list.contains(g) ? g.closest('li') : null; };
+    list.addEventListener('pointerdown', e => {
+      justDropped = false;
+      const li = item(e);
+      if (!li || e.button || drag) return;
+      drag = { li, list, scroller, top, moved, id: e.pointerId, x: e.clientX, y: e.clientY, live: false };
+      if (e.pointerType === 'touch') drag.hold = setTimeout(pick, 300);
+    });
+    list.addEventListener('dragstart', e => e.preventDefault());
+    list.addEventListener('contextmenu', e => { if (drag) e.preventDefault(); });
+    list.addEventListener('click', e => { if (justDropped) { e.preventDefault(); e.stopPropagation(); justDropped = false; } }, true);
+    list.addEventListener('keydown', e => {
+      const li = item(e);
+      const back = e.key === 'ArrowLeft' || e.key === 'ArrowUp', on = e.key === 'ArrowRight' || e.key === 'ArrowDown';
+      if (!li || (!back && !on)) return;
+      e.preventDefault(); e.stopPropagation();
+      const other = back ? li.previousElementSibling : li.nextElementSibling, held = document.activeElement;
+      if (!other) return;
+      other[back ? 'before' : 'after'](li); held.focus(); moved(li);
+    });
+  }
   function pick() {
-    const box = drag.li.querySelector('.pic').getBoundingClientRect(), g = drag.li.querySelector('img').cloneNode();
-    g.id = 'ghost'; g.style.width = box.width + 'px'; g.style.height = box.height + 'px';
+    const from = drag.li.querySelector('img, .cover'), box = from.getBoundingClientRect(), g = from.cloneNode();
+    g.className = ''; g.id = 'ghost'; g.style.width = box.width + 'px'; g.style.height = box.height + 'px';
     drag.dx = drag.x - box.left; drag.dy = drag.y - box.top; drag.live = true; drag.ghost = g;
-    drag.before = [...wall.children].indexOf(drag.li);
-    drag.li.classList.add('lifted'); arrange.append(g); follow(); creep();
+    drag.before = [...drag.list.children].indexOf(drag.li);
+    drag.li.classList.add('lifted'); drag.scroller.append(g); follow(); creep();
   }
   function follow() {
-    const { li, ghost, x, y } = drag;
+    const { li, list, ghost, x, y } = drag;
     ghost.style.transform = `translate(${x - drag.dx}px,${y - drag.dy}px)`;
-    const over = document.elementFromPoint(x, y)?.closest?.('#wall .card');
-    if (!over || over === li) return;
+    const over = document.elementFromPoint(x, y)?.closest('li');
+    if (!over || over === li || over.parentElement !== list) return;
     const r = over.getBoundingClientRect();
     over[x < r.left + r.width / 2 ? 'before' : 'after'](li);
   }
   function creep() { // scroll when held near the top or bottom
     if (!drag?.live) return;
-    const top = $('#arrange header').offsetHeight + 40, d = drag.y < top ? drag.y - top : drag.y > innerHeight - 70 ? drag.y - innerHeight + 70 : 0;
-    if (d) { arrange.scrollTop += d / 6; follow(); }
+    const top = drag.top() + 40, d = drag.y < top ? drag.y - top : drag.y > innerHeight - 70 ? drag.y - innerHeight + 70 : 0;
+    if (d) { drag.scroller.scrollTop += d / 6; follow(); }
     requestAnimationFrame(creep);
   }
   addEventListener('pointermove', e => {
@@ -523,32 +580,37 @@
     drag.x = e.clientX; drag.y = e.clientY; follow();
   });
   addEventListener('touchmove', e => { if (drag?.live) e.preventDefault(); }, { passive: false });
-  wall.addEventListener('contextmenu', e => { if (drag) e.preventDefault(); });
   function drop() {
     if (!drag) return;
-    const { li, live, hold, ghost, before } = drag;
+    const { li, list, live, hold, ghost, before, moved } = drag;
     clearTimeout(hold); drag = null;
     if (!live) return;
+    justDropped = true;
     ghost.remove(); li.classList.remove('lifted');
-    if ([...wall.children].indexOf(li) !== before) reorder(li);
+    if ([...list.children].indexOf(li) !== before) moved(li);
   }
   addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
-  function reorder(li) {
+
+  reorderable(wall, { grip: '.pic', scroller: arrange, top: () => $('#arrange header').offsetHeight, moved(li) {
     hung = [...wall.children].map(c => c.work);
     say(`${li.work.title}, position ${hung.indexOf(li.work) + 1} of ${hung.length}`); changed();
-  }
+  } });
   wall.addEventListener('keydown', e => {
     const li = e.target.closest('.pic')?.parentElement;
-    if (!li) return;
-    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return swap(li.work, false); }
-    const back = e.key === 'ArrowLeft' || e.key === 'ArrowUp', on = e.key === 'ArrowRight' || e.key === 'ArrowDown';
-    if (!back && !on) return;
-    e.preventDefault();
-    const other = back ? li.previousElementSibling : li.nextElementSibling;
-    if (!other) return;
-    other[back ? 'before' : 'after'](li); e.target.focus(); reorder(li);
+    if (li && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); swap(li.work, false); }
   });
 
+  // A show moves by taking a position between its new neighbours, so only that show changes.
+  const shelfList = $('#saved');
+  reorderable(shelfList, { grip: 'a', scroller: collections, top: () => 0, moved(li) {
+    const all = [...shelfList.children].map(c => c.show), i = all.indexOf(li.show), a = all[i - 1]?.place, b = all[i + 1]?.place;
+    let shift = [li.show];
+    li.show.place = a === undefined ? b - 60000 : b === undefined ? a + 60000 : (a + b) / 2;
+    if (li.show.place === a || li.show.place === b) { shift = all; all.forEach((s, n) => (s.place = all.length * -60000 + n * 60000)); }
+    $('#shelf-said').textContent = `${li.show.title}, position ${i + 1} of ${all.length}`;
+    const places = shift.map(s => [s.id, s.place]);
+    writing = writing.then(async () => { for (const [id, place] of places) { const s = await Store.get(id); if (s) await Store.put({ ...s, place }); } }).then(() => Sync.soon()).catch(trouble);
+  } });
   /* ---------- keys and resizing ---------- */
   addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey || !entrance.hidden || arrange.open) return;
@@ -577,4 +639,19 @@
   const early = new URLSearchParams(location.search).get('artist')?.trim();
   if (early) history.replaceState(null, '', location.pathname + '#' + encodeURIComponent(early));
   enter();
+  // Someone may already be on the way out of the room, so ask the address, not the screen
+  const browsing = () => location.hash === '#collections' && !collections.hidden && !link.open && !drag;
+  Sync.start(id => saved?.id === id, async state => {
+    if (!browsing()) return;
+    if (state !== 'done') return drawWhere();
+    // Redraw only if another device changed something, so nothing flickers while browsing
+    const now = shelfOf(await Store.list());
+    if (browsing() && now !== shelf) {
+      const y = collections.scrollTop, held = document.activeElement?.getAttribute('href');
+      await showCollections(visit, true);
+      collections.scrollTop = y;
+      if (held) $(`#saved a[href="${held}"]`)?.focus({ preventScroll: true });
+    }
+    drawWhere();
+  });
 }
