@@ -64,11 +64,30 @@
   });
   addEventListener('hashchange', enter);
 
-  function showEntrance(message) {
+  // Copyright usually lasts 70 years after the artist's death.
+  const inCopyright = ({ born, died }) => { const now = new Date().getFullYear(); return died ? died + 70 >= now : born > now - 100; };
+
+  // Say what really happened: [message, a link or button that helps]
+  function whyEmpty({ failed, artist: a }) {
+    if (failed) {
+      const again = el('button', '', 'Try again');
+      again.type = 'button'; again.onclick = enter;
+      return [navigator.onLine ? 'The art collections aren’t answering.' : 'You’re offline.', again];
+    }
+    if (!a.none) return ['No artist found by that name. Check the spelling, or they may not be in the open collections.'];
+    let link = null;
+    if (a.page?.startsWith('https://en.wikipedia.org/wiki/')) {
+      link = el('a', '', 'Read about them');
+      link.href = a.page; link.target = '_blank'; link.rel = 'noopener';
+    }
+    return [inCopyright(a) ? `${a.name}’s work is still in copyright, so there are no free pictures to show.` : `No free pictures of ${a.name}’s work yet.`, link];
+  }
+
+  function showEntrance(message, extra) {
     walk.hidden = true; walk.replaceChildren(); hung = []; saved = null;
     entrance.hidden = false; collections.hidden = true;
     controls();
-    status.textContent = message || '';
+    status.replaceChildren(message || '', ...(extra ? [' ', extra] : []));
     document.title = 'Solo show';
     stir();
   }
@@ -84,15 +103,19 @@
     showEntrance(wanted ? 'Hanging the pictures…' : '');
     nameBox.value = wanted;
     if (!wanted) return nameBox.focus();
-    const show = await Sources.show(wanted);
+    let show = await Sources.show(wanted);
+    if (mine === visit && show.failed && !show.works.length && navigator.onLine) { // often only a moment's trouble
+      status.textContent = 'The collections are busy. Trying again…';
+      await new Promise(ok => setTimeout(ok, 4000));
+      if (mine === visit) show = await Sources.show(wanted);
+    }
     if (mine !== visit) return;
     if (!show.works.length) {
-      showEntrance(show.failed
-        ? 'The collections couldn’t be reached just now. Check your connection and press Enter to try again.'
-        : 'No freely shared pictures found. If the spelling is right, the work is probably still in copyright.');
+      showEntrance(...whyEmpty(show));
       return nameBox.focus();
     }
-    ({ artist, works: pool } = show);
+    ({ artist, works: pool } = show); partial = show.failed;
+    delete artist.none;
     nameBox.blur();
     entrance.hidden = true; walk.hidden = false;
     controls();
@@ -150,7 +173,8 @@
     const life = artist.born && artist.died ? `${artist.born}–${artist.died}` : artist.born ? `Born ${artist.born}` : '';
     const line = [saved && saved.title !== artist.name ? artist.name : '', life, n ? `Room ${n + 1}` : ''].filter(Boolean).join(', ');
     if (line) intro.append(el('p', 'life', line));
-    if (scarce()) intro.append(el('p', 'life scarce', 'Most of this work is still in copyright, so few pictures can be shown.'));
+    const note = scarce();
+    if (note) intro.append(el('p', 'life scarce', note));
     if (!n) drawAbout(intro);
     const nodes = hung.map(w => {
       const node = el('article', 'work'), hook = el('button', 'hang'), img = el('img'), text = el('div', 'label');
@@ -172,11 +196,12 @@
     look();
   }
 
-  // Copyright usually lasts 70 years after the artist's death. Say so when it has left the room bare.
-  // Not in a saved show: there, a short wall is the visitor's choice.
+  // Why a room is bare. Not in a saved show: there, a short wall is the visitor's choice.
+  let partial = false;
   function scarce() {
-    const now = new Date().getFullYear(), { born, died } = artist;
-    return !saved && pool.length < 12 && (died ? died + 70 >= now : born > now - 100);
+    if (saved) return '';
+    if (partial) return 'Some collections aren’t answering, so pictures may be missing.';
+    return pool.length < 12 && inCopyright(artist) ? 'Most of this work is still in copyright, so few pictures can be shown.' : '';
   }
 
   function drawAbout(intro) {

@@ -18,7 +18,8 @@ const Sources = (() => {
   const yearOf = iso => { const m = /^(-?\d+)-/.exec(iso || ''); return m ? +m[1] : null; };
   const wikidata = p => getJSON(q('https://www.wikidata.org/w/api.php', { format: 'json', origin: '*', ...p }));
 
-  // Of everyone the name could mean, take the one with the most pictures.
+  // Of everyone the name could mean, take the one with the most pictures. If none has any,
+  // the best-known artist among them comes back marked `none`, so we can still say who they are.
   async function findArtist(name) {
     const pick = async ids => {
       if (!ids.length) return null;
@@ -30,23 +31,38 @@ const Sources = (() => {
       } GROUP BY ?a ?aLabel ?born ?died ORDER BY DESC(?n) LIMIT 1`);
       return a && { id: a.a.value.split('/').pop(), name: a.aLabel.value, born: yearOf(a.born?.value), died: yearOf(a.died?.value), page: a.page?.value || null };
     };
-    let hit;
+    const person = async ids => {
+      if (!ids.length) return null;
+      const [a] = await sparql(`SELECT ?a ?aLabel ?born ?died ?page ?links WHERE {
+        VALUES ?a { ${ids.map(i => 'wd:' + i).join(' ')} } ?a wdt:P31 wd:Q5; wikibase:sitelinks ?links.
+        FILTER EXISTS { { ?a wdt:P106/wdt:P279* wd:Q3391743 } UNION { ?a wdt:P106 wd:Q483501 } }
+        OPTIONAL { ?a wdt:P569 ?born } OPTIONAL { ?a wdt:P570 ?died }
+        OPTIONAL { ?page schema:about ?a; schema:isPartOf <https://en.wikipedia.org/> }
+        SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,fr,de,nl,it,es" }
+      } ORDER BY DESC(?links) LIMIT 1`);
+      return a && { none: true, name: a.aLabel.value, born: yearOf(a.born?.value), died: yearOf(a.died?.value), page: a.page?.value || null };
+    };
+    const who = ids => person(ids).catch(e => { console.warn(e); return null; });
+    let hit, close = [];
     try {
       const { search } = await wikidata({ action: 'wbsearchentities', search: name, language: 'en', uselang: 'en', limit: 20 });
-      hit = await pick(search.map(s => s.id));
+      close = search.map(s => s.id);
+      hit = await pick(close);
     } catch (e) { // name search is down or throttled: match names exactly in the query service instead
       console.warn(e);
       const title = name.toLowerCase().replace(/(^|[\s-])\p{L}/gu, c => c.toUpperCase());
       const forms = [...new Set([name, title, title.replace(/ (Van|Der|Den|De|Di|Da|Del|La|Le|Von) /g, c => c.toLowerCase())])];
       const ids = await sparql(`SELECT DISTINCT ?a WHERE { VALUES ?l { ${forms.map(f => JSON.stringify(f) + '@en').join(' ')} } ?a rdfs:label|skos:altLabel ?l } LIMIT 50`);
-      return pick(ids.map(b => b.a.value.split('/').pop()).filter(id => /^Q\d+$/.test(id)));
+      const exact = ids.map(b => b.a.value.split('/').pop()).filter(id => /^Q\d+$/.test(id));
+      return (await pick(exact)) || who(exact);
     }
-    if (hit) return hit;
+    if (hit || (hit = await who(close))) return hit;
     // Misspelt, or words out of order: fuzzy search among people.
     const words = plain(name).split(' ').filter(Boolean).map(w => (w.length > 3 ? w + '~' : w)).join(' ');
     if (!words) return null;
     const loose = await wikidata({ action: 'query', list: 'search', srsearch: `${words} haswbstatement:P31=Q5`, srlimit: 20 });
-    return pick((loose.query?.search || []).map(s => s.title));
+    close = (loose.query?.search || []).map(s => s.title);
+    return (await pick(close)) || who(close);
   }
 
   // The first two paragraphs of the artist's Wikipedia article, trimmed to fit on a wall.
@@ -220,7 +236,7 @@ const Sources = (() => {
     const words = artist ? about(artist).catch(e => { console.warn(e); return null; }) : null;
     const known = artist?.name || name;
     const museums = [fromChicago, fromCleveland, fromMet].map(f => f(known).catch(e => { console.warn(e); shut++; return []; }));
-    if (artist) try { main = await fromWikimedia(artist); } catch (e) { console.warn(e); failed = true; }
+    if (artist && !artist.none) try { main = await fromWikimedia(artist); } catch (e) { console.warn(e); failed = true; }
 
     const kept = [];
     const add = list => {

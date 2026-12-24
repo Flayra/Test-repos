@@ -17,6 +17,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   font:500 clamp(40px,8.5vw,128px)/1.1 "Instrument Sans",Helvetica,Arial,sans-serif;letter-spacing:-.035em}
 #name::placeholder{color:var(--ink);opacity:.17}
 #status{min-height:3em;max-width:34em;margin:auto;color:var(--soft);font-size:17px}
+#status :is(a,button){color:var(--ink);font:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;min-height:44px;padding:8px 0;white-space:nowrap}
 
 /* The walk */
 #walk{height:100%;display:flex;align-items:stretch;overflow:auto hidden;scrollbar-width:none;outline:0;
