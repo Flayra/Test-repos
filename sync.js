@@ -1,7 +1,7 @@
 /* Copies saved shows to a branch of the GitHub repo, one file per show, and brings back what other devices saved.
    Reading needs no key. Writing needs a GitHub key limited to this repo, kept in this browser only. */
 const Sync = (() => {
-  const REPO = 'Flayra/Test-repos', BRANCH = 'collections', api = `https://api.github.com/repos/${REPO}/`;
+  const REPO = 'Flayra/Test-repos', BRANCH = 'collections', api = `https://api.github.com/repos/${REPO}`;
   // Never keep a key on an address shared with other people's pages, such as the preview service.
   const allowed = location.hostname === REPO.split('/')[0].toLowerCase() + '.github.io' || location.hostname === 'localhost';
   const getKey = () => { try { return (allowed && localStorage.getItem('github-key')) || ''; } catch { return ''; } };
@@ -11,8 +11,12 @@ const Sync = (() => {
   async function call(path, { method = 'GET', body, raw } = {}) {
     const key = getKey(), headers = { Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json' };
     if (key) headers.Authorization = 'Bearer ' + key;
-    const r = await fetch(api + path, { method, headers, cache: 'no-store', body: body && JSON.stringify(body), signal: AbortSignal.timeout(30000) });
-    if (!r.ok) throw new Refused(r.status, `${r.status} ${method} ${path.split('?')[0]}`);
+    // GitHub refuses an address that ends in a slash, so the bare repo is just ''
+    const r = await fetch(api + (path && '/' + path), { method, headers, cache: 'no-store', body: body && JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+    if (!r.ok) {
+      const said = await r.json().then(j => j.message, () => '');
+      throw new Refused(r.status, `GitHub answered ${r.status}${said ? `, “${said}”` : ''}, to ${method} ${path.split('?')[0] || 'repo'}`);
+    }
     return r.json();
   }
   const orMissing = p => p.catch(e => { if (e.status === 404) return null; throw e; });
@@ -64,18 +68,18 @@ const Sync = (() => {
     }
   }
 
-  let state = '', listen = () => {}, isOpen = () => false, running = null, again = false, timer;
+  let state = '', why = '', listen = () => {}, isOpen = () => false, running = null, again = false, timer;
   const tell = s => { state = s; listen(s); };
   function now() {
     clearTimeout(timer);
     if (running) { again = true; return running; }
     return (running = (async () => {
-      tell('busy');
+      why = ''; tell('busy');
       try {
         do { again = false; await pass(isOpen); } while (again);
         tell('done');
       } catch (e) {
-        console.warn(e);
+        console.warn(e); why = e.message;
         tell(e.status === 401 ? 'key' : (e.status === 403 || e.status === 404) && getKey() ? 'denied' : 'later');
         if (e.status === 409 || e.status === 422) soon(4000);
       } finally { running = null; }
@@ -84,6 +88,6 @@ const Sync = (() => {
   const soon = (ms = 1500) => { clearTimeout(timer); timer = setTimeout(now, ms); };
   addEventListener('online', () => soon());
   document.addEventListener('visibilitychange', () => { if (document.hidden && timer && getKey()) now(); });
-  return { allowed, getKey, setKey, now, soon, get state() { return state; }, start(open, on) { isOpen = open; listen = on; now(); },
+  return { allowed, getKey, setKey, now, soon, get state() { return state; }, get why() { return why; }, start(open, on) { isOpen = open; listen = on; now(); },
     keyPage: `https://github.com/settings/personal-access-tokens/new?name=Solo+show&description=Saves+my+collections&target_name=${REPO.split('/')[0]}&contents=write`, repo: REPO };
 })();

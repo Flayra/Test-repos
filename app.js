@@ -378,7 +378,7 @@
       : Sync.state === 'denied' && on ? 'This key can’t write to the repo. Connect again with Contents set to Read and write.'
       : !on ? (waiting ? `${some} only in this browser. Connect GitHub to save them.` : '')
       : Sync.state === 'busy' ? 'Saving to GitHub…'
-      : waiting ? `${some} not on GitHub yet. They’ll go when it can be reached.` : 'Everything is saved to GitHub.';
+      : waiting ? `${some} not on GitHub yet and will be tried again.${Sync.why ? ` Reason: ${Sync.why}` : ''}` : 'Everything is saved to GitHub.';
     $('#connect').hidden = !Sync.allowed;
     $('#connect').textContent = on ? 'GitHub connection' : 'Save to GitHub';
   }
@@ -396,7 +396,7 @@
     news.textContent = 'Connecting…';
     await Sync.now(); if (Sync.state !== 'done') await Sync.now();
     if (Sync.state === 'done') { link.close(); return showCollections(visit); }
-    if (Sync.state === 'later') { news.textContent = 'GitHub couldn’t be reached. The key is kept and will be tried again.'; return; }
+    if (Sync.state === 'later') { news.textContent = `The key is kept, but saving didn’t work yet. Reason: ${Sync.why}`; return; }
     Sync.setKey(before);
     news.textContent = Sync.state === 'key' ? 'GitHub didn’t accept that key. Copy it again in full.' : 'That key can’t write to the repo. Check that it’s selected and Contents is Read and write.';
   };
