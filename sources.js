@@ -1,0 +1,158 @@
+/* Finds an artist and their works in open collections. No keys, no server.
+   Work: {title, artist, date, year, ar, sizes:[[width,url]…] ascending, thumb, rank} */
+const Sources = (() => {
+  const getJSON = async (url, ms = 20000) => {
+    const r = await fetch(url, { signal: AbortSignal.timeout(ms) });
+    if (!r.ok) throw new Error(`${r.status} from ${new URL(url).host}`);
+    return r.json();
+  };
+  const q = (base, params) => `${base}?${new URLSearchParams(params)}`;
+  const plain = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const sparql = async query =>
+    (await getJSON(q('https://query.wikidata.org/sparql', { query, format: 'json' }), 45000)).results.bindings;
+  const yearOf = iso => { const m = /^(-?\d+)-/.exec(iso || ''); return m ? +m[1] : null; };
+  const wikidata = p => getJSON(q('https://www.wikidata.org/w/api.php', { format: 'json', origin: '*', ...p }));
+
+  // Of everyone the name could mean, take the one with the most pictures.
+  async function findArtist(name) {
+    const pick = async ids => {
+      if (!ids.length) return null;
+      const [a] = await sparql(`SELECT ?a ?aLabel ?born ?died (COUNT(DISTINCT ?w) AS ?n) WHERE {
+        VALUES ?a { ${ids.map(i => 'wd:' + i).join(' ')} } ?w wdt:P170 ?a; wdt:P18 ?i.
+        OPTIONAL { ?a wdt:P569 ?born } OPTIONAL { ?a wdt:P570 ?died }
+        SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,fr,de,nl,it,es" }
+      } GROUP BY ?a ?aLabel ?born ?died ORDER BY DESC(?n) LIMIT 1`);
+      return a && { id: a.a.value.split('/').pop(), name: a.aLabel.value, born: yearOf(a.born?.value), died: yearOf(a.died?.value) };
+    };
+    const exact = await wikidata({ action: 'wbsearchentities', search: name, language: 'en', uselang: 'en', limit: 20 });
+    const hit = await pick(exact.search.map(s => s.id));
+    if (hit) return hit;
+    // Misspelt, or words out of order: fuzzy search among people.
+    const words = plain(name).split(' ').filter(Boolean).map(w => (w.length > 3 ? w + '~' : w)).join(' ');
+    if (!words) return null;
+    const loose = await wikidata({ action: 'query', list: 'search', srsearch: `${words} haswbstatement:P31=Q5`, srlimit: 20 });
+    return pick((loose.query?.search || []).map(s => s.title));
+  }
+
+  function dateText(iso, precision, circa) {
+    const y = yearOf(iso);
+    if (y === null) return '';
+    const era = y < 0 ? ' BC' : '', n = Math.abs(y);
+    const t = precision >= 9 ? n + era : precision === 8 ? `${Math.floor(n / 10) * 10}s${era}` : precision === 7 ? `${ordinal(Math.ceil(n / 100))} century${era}` : '';
+    return t && (circa ? 'c. ' + t : t);
+  }
+  const ordinal = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th');
+
+  async function fromWikimedia(artist) {
+    const rows = await sparql(`SELECT ?w ?wLabel ?img ?links ?d ?p ?c WHERE {
+      { SELECT DISTINCT ?w ?links WHERE { ?w wdt:P170 wd:${artist.id}; wdt:P18 []; wikibase:sitelinks ?links } ORDER BY DESC(?links) LIMIT 400 }
+      ?w wdt:P18 ?img.
+      OPTIONAL { ?w p:P571 ?s. ?s psv:P571 [ wikibase:timeValue ?d; wikibase:timePrecision ?p ]. OPTIONAL { ?s pq:P1480 ?c } }
+      SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,fr,de,nl,it,es,pt,ja" }
+    } ORDER BY DESC(?links)`);
+    const works = new Map(), files = new Set();
+    for (const r of rows) {
+      const file = decodeURIComponent(r.img.value.split('/').pop()).replace(/_/g, ' ');
+      if (works.has(r.w.value) || files.has(file)) continue;
+      files.add(file);
+      const title = r.wLabel?.value || '';
+      works.set(r.w.value, {
+        file, title: /^Q\d+$/.test(title) || !title ? 'Untitled' : title, artist: artist.name, year: yearOf(r.d?.value),
+        date: dateText(r.d?.value, +r.p?.value, r.c?.value.endsWith('Q5727902')), rank: +r.links.value,
+      });
+    }
+    const list = [...works.values()], info = new Map(), batches = [];
+    for (let i = 0; i < list.length; i += 50) batches.push(list.slice(i, i + 50));
+    await Promise.allSettled(batches.map(async b => {
+      const { query } = await getJSON(q('https://commons.wikimedia.org/w/api.php', {
+        action: 'query', format: 'json', origin: '*', prop: 'imageinfo', iiprop: 'url|size|mime', iiurlwidth: 960, titles: b.map(w => 'File:' + w.file).join('|'),
+      }));
+      const back = new Map((query.normalized || []).map(n => [n.to, n.from]));
+      for (const p of Object.values(query.pages)) if (p.imageinfo) info.set((back.get(p.title) || p.title).slice(5), p.imageinfo[0]);
+    }));
+    return list.flatMap(w => {
+      const i = info.get(w.file);
+      if (!i || !/jpeg|png|tiff|webp/.test(i.mime)) return [];
+      // Widths Wikimedia keeps ready-made; other widths can be refused.
+      const sizes = i.width > 960 ? [960, 1280, 1920, 3840].filter(s => s < i.width).map(s => [s, i.thumburl.replace(/960px-(?!.*960px-)/, s + 'px-')]) : [];
+      if (!/tiff/.test(i.mime) && i.width <= 5000) sizes.push([i.width, i.url]);
+      return sizes.length ? [{ ...w, ar: i.width / i.height, long: Math.max(i.width, i.height), sizes,
+        thumb: i.width > 960 ? i.thumburl.replace(/960px-(?!.*960px-)/, '330px-') : sizes[0][1] }] : [];
+    });
+  }
+
+  // Museums file copies and followers under the master's name; leave those out.
+  const isBy = (credit, name) => {
+    if (!credit || /\b(after|follower|workshop|circle|school|attributed|imitator|copy|style|manner|formerly)\b/i.test(credit)) return false;
+    const c = plain(credit).split(' '), n = plain(name).split(' ');
+    return n.every(t => c.includes(t)) || (c.length > 1 && c.every(t => n.includes(t)));
+  };
+
+  async function fromChicago(name) {
+    const { data } = await getJSON(q('https://api.artic.edu/api/v1/artworks/search', {
+      q: name, 'query[term][is_public_domain]': 'true', limit: 80, fields: 'title,date_display,date_start,artist_title,image_id,thumbnail',
+    }));
+    return data.filter(d => d.image_id && d.thumbnail?.width && isBy(d.artist_title, name)).map(d => ({
+      title: d.title, artist: name, date: d.date_display || '', year: d.date_start, ar: d.thumbnail.width / d.thumbnail.height,
+      long: Math.max(d.thumbnail.width, d.thumbnail.height), thumb: `https://www.artic.edu/iiif/2/${d.image_id}/full/400,/0/default.jpg`,
+      sizes: [843, 1686].filter(s => s <= d.thumbnail.width).map(s => [s, `https://www.artic.edu/iiif/2/${d.image_id}/full/${s},/0/default.jpg`]),
+    })).filter(w => w.sizes.length);
+  }
+
+  async function fromCleveland(name) {
+    const { data } = await getJSON(q('https://openaccess-api.clevelandart.org/api/artworks/', { artists: name, has_image: 1, cc0: 1, limit: 80 }));
+    return data.filter(d => d.images?.web && d.creators?.some(c => isBy(c.description?.split('(')[0], name) && !/after|follower|workshop/i.test(c.qualifier || ''))).map(d => {
+      const sizes = [d.images.web, d.images.print].filter(Boolean).map(i => [+i.width, i.url]);
+      const big = d.images.print || d.images.web;
+      return { title: d.title, artist: name, date: d.creation_date || '', year: d.creation_date_earliest, ar: big.width / big.height, long: Math.max(big.width, big.height), sizes, thumb: d.images.web.url };
+    });
+  }
+
+  async function fromMet(name) {
+    const api = 'https://collectionapi.metmuseum.org/public/collection/v1/';
+    const { objectIDs } = await getJSON(q(api + 'search', { artistOrCulture: true, hasImages: true, q: name }));
+    const got = await Promise.allSettled((objectIDs || []).slice(0, 40).map(async id => {
+      const d = await getJSON(api + 'objects/' + id);
+      if (!d.isPublicDomain || !d.primaryImage || d.artistPrefix || !isBy(d.artistDisplayName, name)) return null;
+      const im = new Image(); // the Met doesn't publish proportions, so measure the small one
+      im.src = d.primaryImageSmall || d.primaryImage;
+      await im.decode();
+      return { title: d.title, artist: name, date: d.objectDate || '', year: d.objectBeginDate || null, ar: im.naturalWidth / im.naturalHeight, long: 3000, thumb: im.src,
+        sizes: [[im.naturalWidth, im.src], [Math.max(3000, im.naturalWidth + 1), d.primaryImage]] };
+    }));
+    return got.map(g => g.value).filter(Boolean);
+  }
+
+  const sameWork = (a, b) => plain(a.title).replace(/^(the|a|an) /, '') === plain(b.title).replace(/^(the|a|an) /, '')
+    && (a.year == null || b.year == null || Math.abs(a.year - b.year) <= 3);
+
+  /* Resolves to {artist, works, late}. `works` is best-known first; `late` resolves to
+     works from museums that were slower than we were willing to wait. */
+  async function show(name) {
+    let artist = null, main = [], failed = 0;
+    try { artist = await findArtist(name); } catch (e) { console.warn(e); failed++; }
+    const known = artist?.name || name;
+    const museums = [fromChicago, fromCleveland, fromMet].map(f => f(known).catch(e => { console.warn(e); failed++; return []; }));
+    if (artist) try { main = await fromWikimedia(artist); } catch (e) { console.warn(e); failed++; }
+
+    const kept = [];
+    const add = list => {
+      const fresh = [];
+      for (const w of list) if (!kept.some(k => sameWork(k, w))) { kept.push(w); fresh.push(w); }
+      return fresh;
+    };
+    const sharp = main.filter(w => w.long >= 1600);
+    if (sharp.length < 12) sharp.push(...main.filter(w => w.long < 1600 && w.long >= 900));
+    kept.push(...sharp);
+    const famous = sharp.filter(w => w.rank > 0), rest = sharp.filter(w => !w.rank);
+
+    const patience = new Promise(r => setTimeout(r, sharp.length >= 12 ? 1500 : 20000));
+    const early = [], late = [];
+    await Promise.race([patience, Promise.all(museums.map(m => m.then(l => early.push(...l))))]);
+    const inTime = add(early.splice(0));
+    // anything pushed into `early` after this point is a late arrival
+    const lateDone = Promise.all(museums).then(() => (late.push(...add(early)), late));
+    return { artist: artist || { name: inTime[0]?.artist || name }, works: [...famous, ...inTime, ...rest], late: lateDone, failed };
+  }
+  return { show };
+})();

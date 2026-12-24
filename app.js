@@ -1,0 +1,524 @@
+{
+  const $ = s => document.querySelector(s), root = document.documentElement;
+  const entrance = $('#entrance'), ask = $('#ask'), nameBox = $('#name'), status = $('#status'), walk = $('#walk');
+  const viewing = $('#viewing'), stage = $('#stage'), frame = $('#frame'), picture = $('#picture');
+  const ROOM = 60, calm = matchMedia('(prefers-reduced-motion:reduce)');
+  const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text || '' });
+
+  // `saved` is the open saved show {id, title, …} or null while looking at a fresh search.
+  let visit = 0, pool = [], artist = null, room = 0, hung = [], here = -1, saved = null, storage = [];
+
+  /* ---------- lights, full screen, stillness ---------- */
+  const setLights = v => {
+    root.dataset.room = v;
+    try { localStorage.setItem('room', v); } catch {}
+    document.querySelectorAll('[data-do=lights]').forEach(b => (b.textContent = v === 'dark' ? 'White room' : 'Black room'));
+  };
+  let lamp; try { lamp = localStorage.getItem('room'); } catch {}
+  setLights(lamp === 'light' ? 'light' : 'dark');
+  const act = {
+    lights: () => setLights(root.dataset.room === 'dark' ? 'light' : 'dark'),
+    full: () => (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen?.())?.catch(() => {}),
+    leave: () => { location.hash = ''; },
+    back: () => viewing.close(),
+    save: () => keep(),
+    arrange: () => openArrange(),
+    takeDown: () => takeDown(),
+  };
+  if (!root.requestFullscreen) document.querySelectorAll('[data-do=full]').forEach(b => b.remove());
+  document.addEventListener('click', e => act[e.target.closest('[data-do]')?.dataset.do]?.());
+
+  let stillTimer;
+  const stir = () => {
+    root.classList.remove('still');
+    clearTimeout(stillTimer);
+    if (!entrance.hidden || matchMedia('(pointer:coarse)').matches) return;
+    stillTimer = setTimeout(() => root.classList.add('still'), 2500);
+  };
+  ['pointermove', 'pointerdown', 'keydown'].forEach(t => addEventListener(t, stir));
+
+  /* ---------- entrance ---------- */
+  ask.addEventListener('submit', e => {
+    e.preventDefault();
+    const n = nameBox.value.trim();
+    if (!n) return;
+    const h = '#' + encodeURIComponent(n);
+    if (location.hash === h) enter(); else location.hash = h;
+  });
+  addEventListener('hashchange', enter);
+
+  function showEntrance(message) {
+    walk.hidden = true; walk.replaceChildren(); hung = []; saved = null;
+    entrance.hidden = false;
+    controls();
+    drawShelf();
+    status.textContent = message || '';
+    document.title = 'Solo show';
+    stir();
+  }
+
+  async function enter() {
+    const mine = ++visit;
+    let wanted = location.hash.slice(1);
+    try { wanted = decodeURIComponent(wanted); } catch {}
+    if (viewing.open) viewing.close();
+    if (arrange.open) arrange.close();
+    if (wanted.startsWith('show=')) return openSaved(wanted.slice(5), mine);
+    showEntrance(wanted ? 'Hanging the pictures…' : '');
+    nameBox.value = wanted;
+    if (!wanted) return nameBox.focus();
+    const show = await Sources.show(wanted);
+    if (mine !== visit) return;
+    if (!show.works.length) {
+      showEntrance(show.failed
+        ? 'The collections couldn’t be reached just now. Check your connection and press Enter to try again.'
+        : 'No pictures found for that name. Check the spelling; if it’s right, the work is probably still in copyright and museums can’t share it freely.');
+      return nameBox.focus();
+    }
+    ({ artist, works: pool } = show);
+    nameBox.blur();
+    entrance.hidden = true; walk.hidden = false;
+    controls();
+    document.title = artist.name;
+    hang(0);
+    stir();
+    show.late.then(more => { if (mine === visit && !saved && more.length) { pool.push(...more); drawEnd(); } });
+  }
+
+  /* ---------- the walk ---------- */
+  const label = (box, w) => box.replaceChildren(el('b', '', w.title), el('span', '', w.artist), el('span', '', w.date));
+  const fit = (ar, W, H) => { const h = Math.min(H, W / ar); return [h * ar, h]; };
+  const narrow = () => innerWidth <= 700 || innerHeight > innerWidth;
+  const srcset = w => w.sizes.map(([s, u]) => `${u.replace(/,/g, '%2C').replace(/ /g, '%20')} ${s}w`).join(', ');
+
+  const near = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    near.unobserve(e.target);
+    const img = e.target.querySelector('img'), w = e.target.work;
+    img.onload = () => img.classList.add('in');
+    const spare = w.sizes.map(s => s[1]).reverse();
+    img.onerror = () => {
+      if (spare.length) { img.removeAttribute('srcset'); img.src = spare.shift(); return; }
+      // A saved show keeps its place for a picture that's unreachable; a fresh search closes the gap.
+      if (saved) return e.target.firstChild.classList.add('missing');
+      const i = hung.indexOf(w);
+      if (i < 0) return;
+      const before = e.target.offsetLeft < walk.scrollLeft, gone = e.target.offsetWidth;
+      hung.splice(i, 1); e.target.remove();
+      if (before) { walk.scrollLeft -= gone; goal = walk.scrollLeft; }
+      here = -1; look();
+    };
+    img.srcset = srcset(w);
+  }), { root: walk, rootMargin: '0px 200% 0px 200%' });
+
+  const byYear = (a, b) => (a.year ?? 9999) - (b.year ?? 9999);
+
+  function size() {
+    for (const w of hung) {
+      const [x, y] = narrow() ? fit(w.ar, innerWidth * .86, innerHeight * .6) : fit(w.ar, innerWidth * .68, innerHeight * .74);
+      w.node.firstChild.style.cssText = `width:${x}px;height:${y}px`;
+      w.node.querySelector('img').sizes = Math.round(x) + 'px';
+    }
+  }
+
+  function hang(n) {
+    room = n;
+    near.disconnect();
+    // A room holds the best-known works not yet seen, hung in the order they were made.
+    // A saved show has one room, hung exactly as it was left.
+    if (!saved) hung = pool.slice(n * ROOM, (n + 1) * ROOM).sort(byYear);
+    const intro = el('header', 'intro');
+    intro.append(el('h1', '', saved ? saved.title : artist.name));
+    const life = artist.born && artist.died ? `${artist.born}–${artist.died}` : artist.born ? `Born ${artist.born}` : '';
+    const line = [saved && saved.title !== artist.name ? artist.name : '', life, n ? `Room ${n + 1}` : ''].filter(Boolean).join(', ');
+    if (line) intro.append(el('p', '', line));
+    const nodes = hung.map(w => {
+      const node = el('article', 'work'), hook = el('button', 'hang'), img = el('img'), text = el('div', 'label');
+      hook.setAttribute('aria-label', `View ${w.title} framed`);
+      img.alt = w.title; img.draggable = false;
+      hook.append(img); hook.onclick = () => view(hung.indexOf(w));
+      hook.onfocus = () => { if (hook.matches(':focus-visible')) goTo(hung.indexOf(w)); };
+      label(text, w);
+      node.append(hook, text);
+      node.work = w; w.node = node;
+      return node;
+    });
+    walk.replaceChildren(intro, ...nodes, el('footer', 'end'));
+    drawEnd(); size();
+    walk.scrollLeft = goal = 0; here = -1; moving = false;
+    nodes.forEach(x => near.observe(x));
+    walk.focus({ preventScroll: true });
+    look();
+  }
+
+  function drawEnd() {
+    const end = walk.querySelector('.end');
+    if (!end) return;
+    end.replaceChildren();
+    if (!saved && pool.length > (room + 1) * ROOM) {
+      const b = el('button', '', 'Next room'); b.onclick = () => hang(room + 1); end.append(b);
+    }
+    const b = el('button', '', 'Another artist'); b.dataset.do = 'leave'; end.append(b);
+  }
+
+  let goal = 0, moving = false;
+  const limit = () => walk.scrollWidth - walk.clientWidth;
+  function stride() {
+    if (!moving) return;
+    const gap = goal - at;
+    at += calm.matches ? gap : gap * .1;
+    if (Math.abs(goal - at) < .5) { at = goal; moving = false; }
+    walk.scrollLeft = at;
+    if (moving) requestAnimationFrame(stride);
+  }
+  let at = 0;
+  const moveTo = x => {
+    goal = Math.max(0, Math.min(limit(), x));
+    if (!moving) { at = walk.scrollLeft; moving = true; requestAnimationFrame(stride); }
+  };
+  const spot = w => w.node.offsetLeft + w.node.offsetWidth / 2 - innerWidth / 2;
+  const goTo = i => moveTo(i < 0 ? 0 : i >= hung.length ? limit() : spot(hung[i]));
+
+  walk.addEventListener('wheel', e => {
+    if (e.ctrlKey) return;
+    e.preventDefault();
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    moveTo((moving ? goal : walk.scrollLeft) + d * (e.deltaMode ? 40 : 1.2));
+  }, { passive: false });
+  walk.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') moving = false; });
+
+  function look() { // the work you're standing in front of is the one that's lit
+    const mid = walk.scrollLeft + innerWidth / 2;
+    let best = -1, d = innerWidth * .6;
+    hung.forEach((w, i) => { const x = Math.abs(w.node.offsetLeft + w.node.offsetWidth / 2 - mid); if (x < d) { d = x; best = i; } });
+    if (best === here) return;
+    here = best;
+    hung.forEach((w, i) => w.node.classList.toggle('here', i === best));
+  }
+  let queued = false;
+  walk.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; look(); }); } });
+
+  /* ---------- alone with one work ---------- */
+  let seen = 0, base = [0, 0], S = 1, X = 0, Y = 0;
+  const place = () => {
+    const mx = Math.max(0, (base[0] * S - innerWidth) / 2 + 60), my = Math.max(0, (base[1] * S - innerHeight) / 2 + 60);
+    X = S === 1 ? 0 : Math.max(-mx, Math.min(mx, X)); Y = S === 1 ? 0 : Math.max(-my, Math.min(my, Y));
+    frame.style.transform = S === 1 ? '' : `translate(${X}px,${Y}px) scale(${S})`;
+    viewing.classList.toggle('zoomed', S > 1); frame.classList.toggle('close', S > 1);
+  };
+  const deepest = () => Math.max(3, Math.min(8, 2 * hung[seen].sizes.at(-1)[0] / base[0]));
+  const zoom = (s, px = innerWidth / 2, py = innerHeight / 2) => {
+    s = Math.max(1, Math.min(deepest(), s)); if (s < 1.03) s = 1;
+    const cx = innerWidth / 2, cy = stage.clientHeight / 2 + lift;
+    const ox = (px - cx - X) / S, oy = (py - cy - Y) / S;
+    X = px - cx - ox * s; Y = py - cy - oy * s; S = s; place();
+  };
+  const near1 = () => Math.min(deepest(), Math.max(2, hung[seen].sizes.at(-1)[0] / base[0] / Math.min(2, devicePixelRatio)));
+  let lift = 0;
+
+  function mount() {
+    const w = hung[seen], fw = Math.round(Math.max(12, Math.min(innerWidth, innerHeight) * .034));
+    lift = -innerHeight * .025;
+    base = fit(w.ar, innerWidth * .9 - fw * 2, innerHeight * .8 - fw * 2);
+    frame.style.setProperty('--fw', fw + 'px');
+    frame.style.boxSizing = 'content-box';
+    frame.style.width = base[0] + 'px'; frame.style.height = base[1] + 'px';
+    frame.style.marginTop = lift * 2 + 'px';
+  }
+
+  function present(i) {
+    seen = i; S = 1; X = Y = 0;
+    const w = hung[i];
+    mount(); place();
+    label($('#plate'), w);
+    $('#prev').disabled = i === 0; $('#next').disabled = i === hung.length - 1;
+    // Start with what the wall already loaded, then swap in the full-detail file.
+    picture.alt = w.title;
+    picture.src = w.node.querySelector('img').currentSrc || w.sizes[0][1];
+    const best = w.sizes.at(-1)[1], fine = new Image();
+    fine.src = best;
+    fine.decode().then(() => { if (hung[seen] === w && viewing.open) picture.src = best; }).catch(() => {});
+    walk.scrollLeft = goal = spot(w); moving = false;
+  }
+
+  function view(i) { if (i < 0) return; viewing.showModal(); present(i); stage.focus?.(); }
+  let turning;
+  function turn(d) {
+    const to = seen + d;
+    if (turning || to < 0 || to >= hung.length) return;
+    frame.classList.add('away');
+    turning = setTimeout(() => {
+      turning = 0; present(to);
+      (picture.decode?.() ?? Promise.resolve()).catch(() => {}).then(() => frame.classList.remove('away'));
+    }, calm.matches ? 0 : 350);
+  }
+  viewing.addEventListener('close', () => {
+    clearTimeout(turning); turning = 0; frame.classList.remove('away'); picture.removeAttribute('src');
+    hung[seen]?.node.firstChild.focus({ preventScroll: true });
+  });
+  $('#prev').onclick = () => turn(-1); $('#next').onclick = () => turn(1);
+
+  const fingers = new Map();
+  let start = null, spread = 0;
+  stage.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    if (!fingers.size) start = { x: e.clientX, y: e.clientY, on: frame.contains(e.target), moved: false };
+    fingers.set(e.pointerId, e); stage.setPointerCapture(e.pointerId);
+    spread = 0;
+  });
+  stage.addEventListener('pointermove', e => {
+    const was = fingers.get(e.pointerId);
+    if (!was) return;
+    fingers.set(e.pointerId, e);
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) start.moved = true;
+    if (!start.moved && fingers.size < 2) return;
+    frame.classList.add('held');
+    if (fingers.size === 2) {
+      start.moved = start.pinch = true;
+      const [a, b] = [...fingers.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      if (spread) zoom(S * d / spread, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+      spread = d;
+    } else if (S > 1) { X += e.clientX - was.clientX; Y += e.clientY - was.clientY; place(); }
+  });
+  const lift_ = e => {
+    if (!fingers.delete(e.pointerId)) return;
+    spread = 0;
+    if (fingers.size) return;
+    frame.classList.remove('held');
+    if (e.type === 'pointercancel') return;
+    const dx = e.clientX - start.x;
+    if (start.moved) { if (S === 1 && !start.pinch && Math.abs(dx) > 60) turn(dx < 0 ? 1 : -1); return; }
+    if (S > 1) zoom(1); else if (start.on) zoom(near1(), e.clientX, e.clientY); else viewing.close();
+  };
+  stage.addEventListener('pointerup', lift_); stage.addEventListener('pointercancel', lift_);
+  let settle;
+  stage.addEventListener('wheel', e => {
+    e.preventDefault();
+    frame.classList.add('held'); clearTimeout(settle); settle = setTimeout(() => frame.classList.remove('held'), 150);
+    zoom(S * Math.exp(-e.deltaY * (e.deltaMode ? .05 : .002)), e.clientX, e.clientY);
+  }, { passive: false });
+
+  /* ---------- saving and arranging ---------- */
+  const arrange = $('#arrange'), wall = $('#wall'), store = $('#store'), title = $('#show-name');
+  function controls() {
+    const inside = entrance.hidden;
+    for (const k of ['leave', 'arrange']) $(`#controls [data-do=${k}]`).hidden = !inside;
+    $('#controls [data-do=save]').hidden = !inside || !!saved;
+    $('#viewing [data-do=takeDown]').hidden = !saved;
+  }
+  const trouble = e => {
+    console.warn(e);
+    alert('This browser couldn’t save the show. Private windows and full storage both cause this.');
+  };
+
+  // Writes run one after another so the last change always wins.
+  let writing = Promise.resolve();
+  function keep() {
+    if (!saved) {
+      storage = pool.filter(w => !hung.includes(w));
+      saved = { id: Store.newId(), title: artist.name, saved: Date.now() };
+      history.replaceState(null, '', '#show=' + saved.id);
+      controls(); drawEnd();
+    }
+    const copy = structuredClone({ ...saved, artist, hung: hung.map(bare), storage: storage.map(bare) });
+    return (writing = writing.then(() => Store.put(copy)).catch(trouble));
+  }
+  const bare = ({ node, ...w }) => w;
+
+  async function openSaved(id, mine) {
+    await writing;
+    let s; try { s = await Store.get(id); } catch (e) { console.warn(e); }
+    if (mine !== visit) return;
+    if (!s) { showEntrance('That show isn’t saved in this browser.'); nameBox.value = ''; return; }
+    entrance.hidden = true; walk.hidden = false;
+    ({ artist, hung, storage } = s); saved = { id: s.id, title: s.title, saved: s.saved }; pool = [];
+    document.title = s.title;
+    controls(); hang(0); stir();
+  }
+
+  async function drawShelf() {
+    await writing;
+    let shows = [];
+    try { shows = await Store.list(); } catch (e) { console.warn(e); }
+    $('#backup').hidden = !shows.length;
+    $('#saved').replaceChildren(...shows.map(s => {
+      const li = el('li'), a = el('a', '', s.title); a.href = '#show=' + s.id; li.append(a); return li;
+    }));
+  }
+  $('#backup').onclick = async () => {
+    const a = el('a'); a.download = 'solo-shows.json';
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ shows: await Store.list() })], { type: 'application/json' }));
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  };
+  $('#restore').onclick = () => $('#file').click();
+  $('#file').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const n = await Store.restore(await f.text());
+      status.textContent = n ? `Restored ${n} ${n === 1 ? 'show' : 'shows'}.` : 'Every show in that backup is already here.';
+    } catch (err) { console.warn(err); status.textContent = 'That file isn’t a backup of saved shows.'; }
+    e.target.value = ''; drawShelf();
+  };
+
+  function card(w, up) {
+    const li = el('li', 'card'), pic = el('button', 'pic'), img = el('img');
+    img.loading = 'lazy'; img.alt = ''; img.src = w.thumb || w.sizes[0][1];
+    img.onerror = () => { img.onerror = null; img.src = w.sizes[0][1]; };
+    pic.append(img); pic.setAttribute('aria-label', up ? w.title : `Hang ${w.title}`);
+    li.style.setProperty('--ar', w.ar); li.work = w;
+    li.append(pic, el('p', '', [w.title, w.date].filter(Boolean).join(', ')));
+    if (up) {
+      const off = el('button', 'off'); off.setAttribute('aria-label', `Take down ${w.title}`);
+      off.onclick = () => swap(w, false); li.append(off);
+    } else pic.onclick = () => swap(w, true);
+    return li;
+  }
+  function drawArrange() {
+    wall.replaceChildren(...hung.map(w => card(w, true)));
+    store.replaceChildren(...storage.map(w => card(w, false)));
+    $('#stored').hidden = !storage.length;
+  }
+  const say = t => ($('#said').textContent = t);
+  let touched = false;
+  const changed = () => { touched = true; keep(); };
+  function swap(w, up) {
+    if (!saved) keep();
+    const from = up ? storage : hung, to = up ? hung : storage, i = from.indexOf(w);
+    if (i < 0) return;
+    from.splice(i, 1); up ? to.push(w) : to.unshift(w);
+    // Move just the two cards so the page doesn't jump.
+    const list = up ? store : wall, next = list.children[i + 1] || list.children[i - 1];
+    list.children[i].remove(); up ? wall.append(card(w, true)) : store.prepend(card(w, false));
+    $('#stored').hidden = !storage.length;
+    next?.querySelector('.pic').focus({ preventScroll: true });
+    say(up ? `${w.title} hung` : `${w.title} taken down`); changed();
+  }
+  let stood = null;
+  function openArrange() {
+    if (!saved) storage = pool.filter(w => !hung.includes(w));
+    stood = hung[here] || null; touched = false;
+    title.value = saved ? saved.title : artist.name;
+    disarm(); $('#discard').hidden = !saved;
+    drawArrange(); arrange.showModal(); arrange.scrollTop = 0; $('#done').focus();
+  }
+  arrange.addEventListener('close', () => {
+    drop();
+    if (!touched || entrance.hidden === false || !saved) return;
+    document.title = saved.title;
+    hang(0);
+    if (hung.includes(stood)) { walk.scrollLeft = goal = spot(stood); look(); }
+  });
+  $('#done').onclick = () => arrange.close();
+  title.onchange = () => { if (!saved) keep(); saved.title = title.value.trim() || artist.name; title.value = saved.title; changed(); };
+  title.onkeydown = e => { if (e.key === 'Enter') title.blur(); };
+  $('#by-date').onclick = () => { hung.sort(byYear); drawArrange(); say('Sorted by date'); changed(); };
+  const discard = $('#discard');
+  const disarm = () => { discard.textContent = 'Delete show'; discard.armed = false; };
+  discard.onblur = disarm;
+  discard.onclick = async () => {
+    if (!discard.armed) { discard.armed = true; discard.textContent = 'Delete for good?'; return; }
+    const { id } = saved;
+    await writing;
+    try { await Store.remove(id); } catch (e) { return trouble(e); }
+    touched = false; arrange.close(); location.hash = '';
+  };
+
+  function takeDown() {
+    if (!saved || turning) return;
+    const w = hung[seen];
+    hung.splice(seen, 1); storage.unshift(w); w.node.remove(); here = -1; keep();
+    if (!hung.length) { viewing.close(); return look(); }
+    present(Math.min(seen, hung.length - 1)); look();
+  }
+
+  // Dragging: at once with a mouse, after a short hold on a touch screen so the page still scrolls.
+  let drag = null;
+  wall.addEventListener('pointerdown', e => {
+    const li = e.target.closest('.pic')?.parentElement;
+    if (!li || e.button || drag) return;
+    drag = { li, id: e.pointerId, x: e.clientX, y: e.clientY, live: false };
+    if (e.pointerType === 'touch') drag.hold = setTimeout(pick, 300);
+  });
+  function pick() {
+    const box = drag.li.querySelector('.pic').getBoundingClientRect(), g = drag.li.querySelector('img').cloneNode();
+    g.id = 'ghost'; g.style.width = box.width + 'px'; g.style.height = box.height + 'px';
+    drag.dx = drag.x - box.left; drag.dy = drag.y - box.top; drag.live = true; drag.ghost = g;
+    drag.before = [...wall.children].indexOf(drag.li);
+    drag.li.classList.add('lifted'); arrange.append(g); follow(); creep();
+  }
+  function follow() {
+    const { li, ghost, x, y } = drag;
+    ghost.style.transform = `translate(${x - drag.dx}px,${y - drag.dy}px)`;
+    const over = document.elementFromPoint(x, y)?.closest?.('#wall .card');
+    if (!over || over === li) return;
+    const r = over.getBoundingClientRect();
+    over[x < r.left + r.width / 2 ? 'before' : 'after'](li);
+  }
+  function creep() { // scroll when held near the top or bottom
+    if (!drag?.live) return;
+    const top = $('#arrange header').offsetHeight + 40, d = drag.y < top ? drag.y - top : drag.y > innerHeight - 70 ? drag.y - innerHeight + 70 : 0;
+    if (d) { arrange.scrollTop += d / 6; follow(); }
+    requestAnimationFrame(creep);
+  }
+  addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const far = Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6;
+    if (!drag.live) {
+      if (!far) return;
+      if (e.pointerType === 'touch') return drop();
+      pick();
+    }
+    drag.x = e.clientX; drag.y = e.clientY; follow();
+  });
+  addEventListener('touchmove', e => { if (drag?.live) e.preventDefault(); }, { passive: false });
+  wall.addEventListener('contextmenu', e => { if (drag) e.preventDefault(); });
+  function drop() {
+    if (!drag) return;
+    const { li, live, hold, ghost, before } = drag;
+    clearTimeout(hold); drag = null;
+    if (!live) return;
+    ghost.remove(); li.classList.remove('lifted');
+    if ([...wall.children].indexOf(li) !== before) reorder(li);
+  }
+  addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
+  function reorder(li) {
+    hung = [...wall.children].map(c => c.work);
+    say(`${li.work.title}, position ${hung.indexOf(li.work) + 1} of ${hung.length}`); changed();
+  }
+  wall.addEventListener('keydown', e => {
+    const li = e.target.closest('.pic')?.parentElement;
+    if (!li) return;
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return swap(li.work, false); }
+    const back = e.key === 'ArrowLeft' || e.key === 'ArrowUp', on = e.key === 'ArrowRight' || e.key === 'ArrowDown';
+    if (!back && !on) return;
+    e.preventDefault();
+    const other = back ? li.previousElementSibling : li.nextElementSibling;
+    if (!other) return;
+    other[back ? 'before' : 'after'](li); e.target.focus(); reorder(li);
+  });
+
+  /* ---------- keys and resizing ---------- */
+  addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey || !entrance.hidden || arrange.open) return;
+    const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (e.key === 'l') act.lights();
+    else if (e.key === 'f') act.full();
+    else if (viewing.open) {
+      if (d) turn(d); else if (e.key === '+' || e.key === '=') zoom(S * 1.5); else if (e.key === '-') zoom(S / 1.5); else return;
+    } else if (d) {
+      const ref = moving ? goal : walk.scrollLeft;
+      const spots = [0, ...hung.map(spot), limit()];
+      moveTo(d > 0 ? spots.find(x => x > ref + 4) ?? limit() : spots.findLast(x => x < ref - 4) ?? 0);
+    } else if (e.key === 'Home') goTo(-1); else if (e.key === 'End') goTo(hung.length); else return;
+    e.preventDefault();
+  });
+  addEventListener('resize', () => {
+    if (!hung.length) return;
+    const keep = viewing.open ? seen : here;
+    size();
+    if (keep >= 0) { moving = false; walk.scrollLeft = goal = spot(hung[keep]); }
+    if (viewing.open) { S = 1; mount(); place(); }
+  });
+
+  enter();
+}

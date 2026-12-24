@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en" data-room="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Solo show</title>
+<meta name="description" content="Type an artist's name and walk through a gallery devoted to them.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400..600;1,400..600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="entrance">
+  <form id="ask">
+    <label for="name">Whose work would you like to see?</label>
+    <input id="name" name="artist" placeholder="Artist’s name" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" autofocus>
+    <p id="status" role="status"></p>
+  </form>
+  <section id="shelf" aria-label="Saved shows">
+    <ul id="saved"></ul>
+    <p><button id="backup">Back up saved shows</button><button id="restore">Restore a backup</button><input id="file" type="file" accept=".json,application/json" hidden></p>
+  </section>
+</main>
+
+<main id="walk" tabindex="-1" aria-label="Gallery" hidden></main>
+
+<dialog id="viewing" aria-label="Framed work">
+  <div id="stage" tabindex="-1" autofocus><div id="frame"><img id="picture" alt="" draggable="false"></div></div>
+  <div id="plate" class="label"></div>
+  <button id="prev" class="step" aria-label="Previous work">←</button>
+  <button id="next" class="step" aria-label="Next work">→</button>
+  <nav class="controls"><button data-do="back">Step back</button><button data-do="takeDown">Take down</button><button data-do="lights"></button><button data-do="full">Full screen</button></nav>
+</dialog>
+
+<dialog id="arrange" aria-labelledby="show-name">
+  <header>
+    <input id="show-name" aria-label="Name of this show" maxlength="120" autocomplete="off" spellcheck="false">
+    <nav><button id="by-date">Sort by date</button><button id="discard">Delete show</button><button id="done">Done</button></nav>
+    <p id="how">Drag to reorder, or select a picture and use the arrow keys. Every change is saved.</p>
+    <p id="said" role="status"></p>
+  </header>
+  <ol id="wall"></ol>
+  <section id="stored"><h2>Not on the wall</h2><p>Choose a picture to hang it at the end.</p><ol id="store"></ol></section>
+</dialog>
+
+<nav class="controls" id="controls"><button data-do="save">Save</button><button data-do="arrange">Arrange</button><button data-do="leave">Another artist</button><button data-do="lights"></button><button data-do="full">Full screen</button></nav>
+<script src="sources.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
