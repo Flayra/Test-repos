@@ -34,6 +34,7 @@ const Store = (() => {
   const clean = s => ({
     id: String(s.id), title: text(s.title) || 'Untitled show', artist: { name: text(s.artist?.name), born: +s.artist?.born || null, died: +s.artist?.died || null, about: cleanAbout(s.artist?.about) },
     saved: +s.saved || Date.now(), changed: +s.changed || 0, place: Number.isFinite(s.place) ? s.place : +s.saved || Date.now(), hung: s.hung.filter(sound).map(cleanWork), storage: s.storage.filter(sound).map(cleanWork),
+    cover: https(s.cover) ? s.cover : '', // the address of the work that stands for the show; none means the first
   });
   const valid = s => s && /^[a-z0-9]{4,40}$/.test(s.id) && Array.isArray(s.hung) && Array.isArray(s.storage);
   let last = 0;

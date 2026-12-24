@@ -17,7 +17,7 @@
     <input id="name" name="artist" placeholder="Artist’s name" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" autofocus>
     <p id="status" role="status"></p>
   </form>
-  <a id="to-collections" href="#collections">Your collections</a>
+  <nav id="doors"><a id="to-favorites" href="#show=favorites" hidden>Favorites</a><a id="to-collections" href="#collections">Your collections</a></nav>
 </main>
 
 <main id="collections" aria-labelledby="collections-name" hidden>
@@ -48,17 +48,17 @@
 
 <dialog id="viewing" aria-label="Framed work">
   <div id="stage" tabindex="-1" autofocus><div id="frame"><img id="picture" alt="" draggable="false"></div></div>
-  <div id="plate" class="label"></div>
+  <div id="plaque"></div>
   <button id="prev" class="step" aria-label="Previous work">←</button>
   <button id="next" class="step" aria-label="Next work">→</button>
-  <nav class="controls"><button data-do="back">Step back</button><button data-do="takeDown">Take down</button><button data-do="lights"></button><button data-do="full">Full screen</button></nav>
+  <nav class="controls"><button data-do="heart" class="icon heart"></button><button data-do="cover" class="icon face"></button><button data-do="back">Step back</button><button data-do="takeDown">Take down</button><button data-do="lights"></button><button data-do="full">Full screen</button></nav>
 </dialog>
 
 <dialog id="arrange" aria-labelledby="show-name">
   <header>
     <input id="show-name" aria-label="Name of this show" maxlength="120" autocomplete="off" spellcheck="false">
     <nav><button id="by-date">Sort by date</button><button id="discard">Delete show</button><button id="done">Done</button></nav>
-    <p id="how">Drag to reorder, or select a picture and use the arrow keys. Every change is saved.</p>
+    <p id="how">Drag to reorder, or select a picture and use the arrow keys. The hanging frame marks the cover shown in Your collections. Every change is saved.</p>
     <p id="said" role="status"></p>
   </header>
   <ol id="wall"></ol>

@@ -51,20 +51,29 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #viewing{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;border:0;padding:0;overflow:hidden;color:var(--ink);background:var(--wall);transition:background-color 1.2s}
 #viewing[open]{animation:arrive .7s ease both}
 #viewing::backdrop{background:var(--wall)}
-#stage{position:absolute;inset:0;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none;
+#stage{position:absolute;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;
   background:radial-gradient(75vw 75vh at 50% 45%,var(--pool),transparent)}
-#frame{position:relative;border:var(--fw) solid;border-color:var(--f1) var(--f4) var(--f3) var(--f2);cursor:zoom-in;
+#frame{position:absolute;box-sizing:content-box;border:var(--fw) solid;border-color:var(--f1) var(--f4) var(--f3) var(--f2);cursor:zoom-in;
   box-shadow:inset 0 0 0 1px var(--lip),0 0 0 1px var(--lip),0 3px 5px var(--cast),0 calc(var(--fw)*1.6) calc(var(--fw)*2.6) calc(var(--fw)*-.4) var(--cast);transition:transform .7s cubic-bezier(.2,.7,.2,1),opacity .35s}
 #frame::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 calc(var(--fw)*.16) calc(var(--fw)*.3) rgba(0,0,0,.5),inset 0 0 0 calc(var(--fw)*.07) var(--lip)}
 #frame.held{transition:none;cursor:grabbing}
 #frame.close{cursor:grab}
 #frame.away{opacity:0}
 #picture{display:block;width:100%;height:100%;background:var(--lip)}
-#plate{position:absolute;left:0;right:0;bottom:max(2.6vh,env(safe-area-inset-bottom));padding:0 74px;text-align:center;transition:opacity .5s;pointer-events:none}
-#plate b{-webkit-line-clamp:1}
-#plate span{display:inline}
-#plate span+span:not(:empty)::before{content:", "}
-.zoomed #plate{opacity:0}
+/* The plaque: a printed card on the wall, white in either room */
+#plaque{position:absolute;display:grid;gap:3px;background:#f7f5f0;color:#1b1a18;padding:16px 18px 18px;font-size:14px;line-height:1.4;overflow-wrap:break-word;pointer-events:none;
+  left:50%;bottom:max(3vh,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:min(300px,calc(100vw - 150px));
+  box-shadow:0 0 0 1px rgba(0,0,0,.07),0 1px 1px rgba(0,0,0,.25),0 5px 12px -3px var(--cast);transition:opacity .5s}
+#plaque b{font-weight:600;font-size:15px}
+#plaque em{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:7;overflow:hidden}
+#plaque span{color:#5d5952}
+.beside #plaque{bottom:auto;top:50%;transform:translateY(-50%);max-width:none}
+body:has(#viewing:not(.beside)) #plaque em{-webkit-line-clamp:2}
+.zoomed #plaque{opacity:0}
+/* With the plaque beside it, the buttons keep to the right margin and leave the picture alone */
+.beside .controls{position:absolute;flex-wrap:wrap;justify-content:flex-end;width:100px;gap:0 14px;text-align:right}
+.beside .controls button:not(.icon){width:100%;text-align:right}
+.beside #prev{left:auto;right:66px}
 
 .controls{position:fixed;top:max(14px,env(safe-area-inset-top));right:24px;display:flex;gap:24px;font-size:15px;color:var(--soft);transition:opacity .6s}
 .controls button,.step{min-height:44px;min-width:44px}
@@ -88,8 +97,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 
 #entrance{overflow-y:auto;grid-template-rows:1fr auto;padding-bottom:max(3vh,env(safe-area-inset-bottom))}
 #ask{align-self:center;padding-top:8vh}
-#to-collections{color:var(--soft);font-size:17px;text-decoration:none;padding:11px 16px}
-#to-collections:hover{color:var(--ink)}
+#doors{display:flex;flex-wrap:wrap;justify-content:center;gap:0 12px}
+#doors a{color:var(--soft);font-size:17px;text-decoration:none;padding:11px 16px}
+#doors a:hover{color:var(--ink)}
 
 /* Collections: one small room, each show hung as its opening picture */
 #collections{height:100%;overflow:hidden auto;padding:max(12vh,84px) max(7vw,20px) 8vh;animation:arrive .9s ease both}
@@ -152,3 +162,21 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #key{display:block;width:100%;margin:6px 0 10px;padding:12px;font:inherit;color:var(--ink);background:var(--wall);border:1px solid var(--soft)}
 #link nav{display:flex;flex-wrap:wrap;gap:0 26px;margin-top:10px}
 #link button{min-height:44px;color:var(--soft)}#link button:hover,#link #key-save{color:var(--ink)}#key-save{font-weight:600}
+
+/* Hearts and covers */
+.icon{display:inline-grid;place-items:center}
+.icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;overflow:visible}
+.icon .inner{stroke-width:1.2}
+.heart[aria-pressed=true]{color:#e0483d!important}.heart[aria-pressed=true] svg{fill:currentColor}
+.face[aria-pressed=true]{color:var(--ink)}.face[aria-pressed=true] .inner{fill:currentColor}
+.controls .icon{min-width:32px;margin-right:-6px}
+.label .icon{width:44px;height:44px;margin:6px 0 0 -11px;opacity:0;transition:opacity .5s}
+.here .label .icon,.label .icon:focus-visible,.label .icon[aria-pressed=true]{opacity:1}
+.label .icon:hover{color:var(--ink)}
+.tools{position:absolute;top:0;left:0;right:0;display:flex;padding:7px;gap:4px;pointer-events:none}
+.tools .icon{width:28px;min-height:28px!important;height:28px;flex:none;background:var(--wall);color:var(--ink);pointer-events:auto}
+.tools svg{width:17px;height:17px}
+.card .off{position:static;margin-left:auto;font-size:18px}
+.card .off::before{all:unset;content:"×"}
+@media(hover:hover){.tools .icon:not([aria-pressed=true]){opacity:0}.card:hover .tools .icon,.card:focus-within .tools .icon{opacity:1}}
+@media(hover:none){.tools{position:static;padding:0;gap:0;justify-content:space-between}.tools .icon{width:auto;min-width:30px;flex:0 1 44px;height:44px;background:none;color:var(--soft)}.tools svg{width:20px;height:20px}.card p{margin-top:0}}

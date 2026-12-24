@@ -12,10 +12,11 @@ The words about each artist are the opening of their English Wikipedia article (
 
 Moving: scroll, swipe or arrow keys. Click a picture to frame it; click again to go
 up close (scroll or pinch for more, drag to look around). Esc steps back.
-L switches the lights, F goes full screen.
+H hearts a picture, L switches the lights, F goes full screen.
 
-Collections is a room of your saved shows, each hung as its first picture; put another
-picture first in Arrange to change it. A saved show is a full copy of the works, their
+Collections is a room of your saved shows, each hung as its cover: the first picture,
+or the one you mark "Use as cover" in Arrange or in the framed view. Hearted pictures gather in a show called
+Favorites. A saved show is a full copy of the works, their
 order and the wall text, so reopening one never searches again. The picture files
 themselves still load from the museums.
 

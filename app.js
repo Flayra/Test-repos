@@ -3,6 +3,11 @@
   const entrance = $('#entrance'), ask = $('#ask'), nameBox = $('#name'), status = $('#status'), walk = $('#walk'), collections = $('#collections');
   const viewing = $('#viewing'), stage = $('#stage'), frame = $('#frame'), picture = $('#picture');
   const ROOM = 60, calm = matchMedia('(prefers-reduced-motion:reduce)');
+  const icons = {
+    heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C5 15.6 2.8 12.3 2.8 8.9 2.8 6 5 4 7.5 4c1.9 0 3.5 1 4.5 2.8C13 5 14.6 4 16.5 4 19 4 21.2 6 21.2 8.9c0 3.4-2.2 6.7-9.2 11.6Z"/></svg>',
+    face: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="wire" d="M6 9l6-6 6 6"/><path d="M3.5 9h17v11.5h-17Z"/><path class="inner" d="M7 12.5h10V17H7Z"/></svg>',
+  };
+  const icon = kind => { const b = el('button', 'icon ' + kind); b.innerHTML = icons[kind]; return b; };
   const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text || '' });
 
   // `saved` is the open saved show {id, title, …} or null while looking at a fresh search.
@@ -25,6 +30,8 @@
     save: () => keep(),
     arrange: () => openArrange(),
     takeDown: () => takeDown(),
+    cover: () => { setCover(hung[seen]); keep(); },
+    heart: () => heart(hung[seen]),
   };
   if (!root.requestFullscreen) document.querySelectorAll('[data-do=full]').forEach(b => b.remove());
   document.addEventListener('click', e => act[e.target.closest('[data-do]')?.dataset.do]?.());
@@ -142,11 +149,13 @@
       hook.append(img); hook.onclick = () => view(hung.indexOf(w));
       hook.onfocus = () => { if (hook.matches(':focus-visible')) goTo(hung.indexOf(w)); };
       label(text, w);
+      const love = icon('heart'); love.onclick = () => heart(w); text.append(love);
       node.append(hook, text);
       node.work = w; w.node = node;
       return node;
     });
     walk.replaceChildren(intro, ...nodes, el('footer', 'end'));
+    drawCover();
     drawEnd(); size();
     walk.scrollLeft = goal = 0; here = -1; moving = false;
     nodes.forEach(x => near.observe(x));
@@ -224,38 +233,52 @@
   walk.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; look(); }); } });
 
   /* ---------- alone with one work ---------- */
-  let seen = 0, base = [0, 0], S = 1, X = 0, Y = 0;
+  // cx, cy: where the middle of the picture hangs. S, X, Y: how close you are, and how far you've drifted.
+  let seen = 0, base = [0, 0], cx = 0, cy = 0, S = 1, X = 0, Y = 0;
   const place = () => {
-    const mx = Math.max(0, (base[0] * S - innerWidth) / 2 + 60), my = Math.max(0, (base[1] * S - innerHeight) / 2 + 60);
-    X = S === 1 ? 0 : Math.max(-mx, Math.min(mx, X)); Y = S === 1 ? 0 : Math.max(-my, Math.min(my, Y));
+    const hold = (v, size, room, mid) => { // up close, the picture can't be dragged out of sight
+      const slack = Math.max(0, (size * S - room) / 2 + 60), home = room / 2 - mid;
+      return Math.max(home - slack, Math.min(home + slack, v));
+    };
+    X = S === 1 ? 0 : hold(X, base[0], innerWidth, cx); Y = S === 1 ? 0 : hold(Y, base[1], innerHeight, cy);
     frame.style.transform = S === 1 ? '' : `translate(${X}px,${Y}px) scale(${S})`;
     viewing.classList.toggle('zoomed', S > 1); frame.classList.toggle('close', S > 1);
   };
   const deepest = () => Math.max(3, Math.min(8, 2 * hung[seen].sizes.at(-1)[0] / base[0]));
   const zoom = (s, px = innerWidth / 2, py = innerHeight / 2) => {
     s = Math.max(1, Math.min(deepest(), s)); if (s < 1.03) s = 1;
-    const cx = innerWidth / 2, cy = stage.clientHeight / 2 + lift;
     const ox = (px - cx - X) / S, oy = (py - cy - Y) / S;
     X = px - cx - ox * s; Y = py - cy - oy * s; S = s; place();
   };
   const near1 = () => Math.min(deepest(), Math.max(2, hung[seen].sizes.at(-1)[0] / base[0] / Math.min(2, devicePixelRatio)));
-  let lift = 0;
 
   function mount() {
-    const w = hung[seen], fw = Math.round(Math.max(12, Math.min(innerWidth, innerHeight) * .034));
-    lift = -innerHeight * .025;
-    base = fit(w.ar, innerWidth * .9 - fw * 2, innerHeight * .8 - fw * 2);
+    const w = hung[seen], W = innerWidth, H = innerHeight, plaque = $('#plaque');
+    const beside = !narrow(), between = (lo, v, hi) => Math.round(Math.max(lo, Math.min(v, hi)));
+    const fw = between(12, Math.min(W, H) * .03, 34);
+    viewing.classList.toggle('beside', beside);
+    if (beside) { // picture and plaque hang as a pair, the picture as tall as the wall allows
+      const edge = 26, gap = between(22, W * .03, 48), pw = between(150, W * .16, 230), nav = H < 560 ? 110 : 0;
+      base = fit(w.ar, W - nav - pw - gap - edge * 2 - fw * 2, H - between(28, H * .06, 64) - fw * 2);
+      const left = (W - nav - (base[0] + fw * 2 + gap + pw)) / 2;
+      cx = left + fw + base[0] / 2; cy = H / 2;
+      plaque.style.cssText = `left:${left + base[0] + fw * 2 + gap}px;width:${pw}px`;
+    } else {
+      base = fit(w.ar, W * .94 - fw * 2, H * .74 - fw * 2);
+      cx = W / 2; cy = H * .46;
+      plaque.style.cssText = '';
+    }
     frame.style.setProperty('--fw', fw + 'px');
-    frame.style.boxSizing = 'content-box';
     frame.style.width = base[0] + 'px'; frame.style.height = base[1] + 'px';
-    frame.style.marginTop = lift * 2 + 'px';
+    frame.style.left = cx - base[0] / 2 - fw + 'px'; frame.style.top = cy - base[1] / 2 - fw + 'px';
   }
 
   function present(i) {
     seen = i; S = 1; X = Y = 0;
     const w = hung[i];
     mount(); place();
-    label($('#plate'), w);
+    $('#plaque').replaceChildren(...[['b', w.artist], ['em', w.title], ['span', w.date]].filter(x => x[1]).map(([t, x]) => el(t, '', x)));
+    drawCover();
     $('#prev').disabled = i === 0; $('#next').disabled = i === hung.length - 1;
     // Start with what the wall already loaded, then swap in the full-detail file.
     picture.alt = w.title;
@@ -305,7 +328,7 @@
       spread = d;
     } else if (S > 1) { X += e.clientX - was.clientX; Y += e.clientY - was.clientY; place(); }
   });
-  const lift_ = e => {
+  const release = e => {
     if (!fingers.delete(e.pointerId)) return;
     spread = 0;
     if (fingers.size) return;
@@ -315,7 +338,7 @@
     if (start.moved) { if (S === 1 && !start.pinch && Math.abs(dx) > 60) turn(dx < 0 ? 1 : -1); return; }
     if (S > 1) zoom(1); else if (start.on) zoom(near1(), e.clientX, e.clientY); else viewing.close();
   };
-  stage.addEventListener('pointerup', lift_); stage.addEventListener('pointercancel', lift_);
+  stage.addEventListener('pointerup', release); stage.addEventListener('pointercancel', release);
   let settle;
   stage.addEventListener('wheel', e => {
     e.preventDefault();
@@ -331,7 +354,8 @@
     $('#controls [data-do=arrange]').hidden = !inside;
     $('#controls [data-do=collections]').hidden = !inside || !saved;
     $('#controls [data-do=save]').hidden = !inside || !!saved;
-    $('#viewing [data-do=takeDown]').hidden = !saved;
+    $('#viewing [data-do=cover]').hidden = !saved;
+    $('#viewing [data-do=takeDown]').hidden = !saved || inFavorites(); // there, the heart does it
   }
   const trouble = e => {
     console.warn(e);
@@ -362,7 +386,7 @@
     if (mine !== visit) return;
     if (!s) { showEntrance('That show isn’t saved in this browser.'); nameBox.value = ''; return; }
     entrance.hidden = collections.hidden = true; walk.hidden = false;
-    ({ artist, hung, storage } = s); saved = { id: s.id, title: s.title, saved: s.saved, place: s.place }; pool = [];
+    ({ artist, hung, storage } = s); saved = { id: s.id, title: s.title, saved: s.saved, place: s.place, cover: s.cover }; pool = [];
     document.title = s.title;
     controls(); hang(0); stir();
     // Shows saved before there was a wall text fetch it once, then keep it.
@@ -402,7 +426,7 @@
   };
 
   let shelf = '';
-  const shelfOf = shows => JSON.stringify(shows.map(s => [s.id, s.place, s.title, s.hung]));
+  const shelfOf = shows => JSON.stringify(shows.map(s => [s.id, s.place, s.title, s.cover, s.hung]));
 
   async function showCollections(mine, quiet) {
     await writing;
@@ -418,7 +442,7 @@
     $('#none').hidden = !!shows.length; $('#backup').hidden = !shows.length;
     $('#shelf-how').hidden = shows.length < 2;
     $('#saved').replaceChildren(...shows.map(s => {
-      const li = el('li'), a = el('a'), [first, ...rest] = s.hung, n = s.hung.length;
+      const li = el('li'), a = el('a'), first = coverOf(s, s.hung), rest = s.hung.filter(w => w !== first), n = s.hung.length;
       a.href = '#show=' + s.id; li.show = { id: s.id, title: s.title, place: s.place };
       li.style.setProperty('--ar', first ? Math.max(.4, Math.min(3, first.ar)) : 1);
       const small = (w, cls) => {
@@ -459,8 +483,11 @@
     li.style.setProperty('--ar', w.ar); li.work = w;
     li.append(pic, el('p', '', [w.title, w.date].filter(Boolean).join(', ')));
     if (up) {
-      const off = el('button', 'off'); off.setAttribute('aria-label', `Take down ${w.title}`);
-      off.onclick = () => swap(w, false); li.append(off);
+      const tools = el('div', 'tools'), off = el('button', 'icon off'); off.setAttribute('aria-label', `Take down ${w.title}`);
+      off.onclick = () => swap(w, false);
+      const pick = icon('face'), love = icon('heart'); love.onclick = () => heart(w); love.hidden = inFavorites();
+      pick.onclick = () => { li.querySelector('.pic').focus({ preventScroll: true }); setCover(w); changed(); };
+      tools.append(love, pick, off); li.querySelector('.pic').after(tools);
     } else pic.onclick = () => swap(w, true);
     return li;
   }
@@ -468,6 +495,47 @@
     wall.replaceChildren(...hung.map(w => card(w, true)));
     store.replaceChildren(...storage.map(w => card(w, false)));
     $('#stored').hidden = !storage.length;
+    drawCover();
+  }
+  // The cover: chosen, or the first picture on the wall if none is chosen or the chosen one is down
+  const face = w => w.sizes[0][1];
+  const coverOf = (show, works) => works.find(w => face(w) === show?.cover) || works[0];
+  function drawCover() { // and the hearts: every mark on every picture in view
+    $('#to-favorites').hidden = !loved.size;
+    const c = coverOf(saved, hung), w = hung[seen];
+    const mark = (b, on, yes, no) => { b.setAttribute('aria-pressed', on); b.title = on ? yes : no; b.setAttribute('aria-label', b.title); };
+    const heart = (b, w) => b && w && mark(b, loved.has(face(w)), 'Remove from Favorites', 'Add to Favorites');
+    const cover = (b, w) => b && w && mark(b, w === c, 'Cover', 'Use as cover');
+    heart($('#viewing .heart'), w); cover($('#viewing .face'), w);
+    for (const li of wall.children) { heart(li.querySelector('.heart'), li.work); cover(li.querySelector('.face'), li.work); }
+    for (const w of hung) heart(w.node?.querySelector('.heart'), w);
+  }
+  function setCover(w) {
+    if (!saved) keep();
+    saved.cover = face(w); drawCover();
+    say(`${w.title} is the cover`);
+  }
+
+  // Favorites is a saved show like any other, filled by the hearts.
+  const FAV = 'favorites', inFavorites = () => saved?.id === FAV;
+  let loved = new Set();
+  async function readLoved() {
+    try { loved = new Set(((await Store.get(FAV))?.hung || []).map(face)); } catch (e) { console.warn(e); }
+    drawCover();
+  }
+  function heart(w) {
+    if (!w) return;
+    if (inFavorites()) return takeOff(w);
+    const on = !loved.has(face(w)), work = bare(w);
+    on ? loved.add(face(w)) : loved.delete(face(w)); drawCover();
+    say(on ? `${w.title} added to Favorites` : `${w.title} removed from Favorites`);
+    writing = writing.then(async () => {
+      const f = await Store.get(FAV) || { id: FAV, title: 'Favorites', artist: { name: 'Favorites', about: { text: [], page: '' } }, saved: Date.now(), place: 0, hung: [], storage: [] };
+      const others = list => list.filter(x => face(x) !== face(work));
+      f.hung = on ? [...others(f.hung), work] : others(f.hung); f.storage = others(f.storage);
+      await (f.hung.length || f.storage.length ? Store.put(f) : Store.remove(FAV));
+      Sync.soon();
+    }).catch(e => { trouble(e); readLoved(); });
   }
   const say = t => ($('#said').textContent = t);
   let touched = false;
@@ -481,6 +549,8 @@
     const list = up ? store : wall, next = list.children[i + 1] || list.children[i - 1];
     list.children[i].remove(); up ? wall.append(card(w, true)) : store.prepend(card(w, false));
     $('#stored').hidden = !storage.length;
+    drawCover();
+    if (inFavorites()) up ? loved.add(face(w)) : loved.delete(face(w));
     next?.querySelector('.pic').focus({ preventScroll: true });
     say(up ? `${w.title} hung` : `${w.title} taken down`); changed();
   }
@@ -512,13 +582,18 @@
     await writing;
     try { await Store.remove(id); } catch (e) { return trouble(e); }
     saved = null; Sync.soon();
+    if (id === FAV) loved.clear();
     touched = false; arrange.close(); act.collections();
   };
 
-  function takeDown() {
-    if (!saved || turning) return;
-    const w = hung[seen];
-    hung.splice(seen, 1); storage.unshift(w); w.node.remove(); here = -1; keep();
+  function takeDown() { if (saved && !turning) takeOff(hung[seen]); }
+  function takeOff(w) {
+    const i = hung.indexOf(w);
+    if (i < 0 || turning) return;
+    const before = w.node.offsetLeft < walk.scrollLeft, gone = w.node.offsetWidth;
+    hung.splice(i, 1); storage.unshift(w); w.node.remove(); here = -1; keep();
+    if (inFavorites()) loved.delete(face(w));
+    if (!viewing.open) { if (before) walk.scrollLeft = goal = walk.scrollLeft - gone; return look(); }
     if (!hung.length) { viewing.close(); return look(); }
     present(Math.min(seen, hung.length - 1)); look();
   }
@@ -592,7 +667,7 @@
   addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
 
   reorderable(wall, { grip: '.pic', scroller: arrange, top: () => $('#arrange header').offsetHeight, moved(li) {
-    hung = [...wall.children].map(c => c.work);
+    hung = [...wall.children].map(c => c.work); drawCover();
     say(`${li.work.title}, position ${hung.indexOf(li.work) + 1} of ${hung.length}`); changed();
   } });
   wall.addEventListener('keydown', e => {
@@ -617,6 +692,7 @@
     const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (e.key === 'l') act.lights();
     else if (e.key === 'f') act.full();
+    else if (e.key === 'h' && !walk.hidden) heart(hung[viewing.open ? seen : here]);
     else if (walk.hidden) return;
     else if (viewing.open) {
       if (d) turn(d); else if (e.key === '+' || e.key === '=') zoom(S * 1.5); else if (e.key === '-') zoom(S / 1.5); else return;
@@ -641,7 +717,10 @@
   enter();
   // Someone may already be on the way out of the room, so ask the address, not the screen
   const browsing = () => location.hash === '#collections' && !collections.hidden && !link.open && !drag;
+  for (const k of ['heart', 'face']) $('#viewing .' + k).innerHTML = icons[k];
+  readLoved();
   Sync.start(id => saved?.id === id, async state => {
+    if (state === 'done') { await writing; await readLoved(); }
     if (!browsing()) return;
     if (state !== 'done') return drawWhere();
     // Redraw only if another device changed something, so nothing flickers while browsing

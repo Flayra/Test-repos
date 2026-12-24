@@ -41,8 +41,14 @@ const Sync = (() => {
       const show = await call(`${file(id)}?ref=${BRANCH}`, { raw: true });
       const mine = await Store.get(id);
       if (show?.id !== id || (mine && !n?.dirty && !n?.gone && mine.changed > show.changed)) continue;
+      if (id === 'favorites' && mine && n?.dirty && !n.gone) { // hearts from both devices belong together
+        const has = new Set(show.hung.map(w => w.sizes[0][1]));
+        await Store.receive(show, sha);
+        await Store.put({ ...show, hung: [...show.hung, ...mine.hung.filter(w => !has.has(w.sizes[0][1]))] });
+        continue;
+      }
       // Changed here and elsewhere: keep both, unless they differ only in where they hang.
-      const gist = s => JSON.stringify([s.title, s.artist, s.hung, s.storage]);
+      const gist = s => JSON.stringify([s.title, s.artist, s.hung, s.storage, s.cover || '']);
       if (mine && n?.dirty && !n.gone && gist(mine) !== gist(show) && !isOpen(id)) await Store.put({ ...mine, id: Store.newId(), title: mine.title + ' (from this device)' });
       if (!isOpen(id)) await Store.receive(show, sha);
     }
@@ -61,7 +67,7 @@ const Sync = (() => {
         if (!show) continue;
         if (!ready) { await ensureBranch(); ready = true; }
         const { content } = await call(file(n.id), { method: 'PUT', body: {
-          message: `Save ${show.title}`, content: base64(JSON.stringify(show)), branch: BRANCH, ...(remote.has(n.id) ? { sha: n.sha } : {}),
+          message: `Save ${show.title}`, content: base64(JSON.stringify(show)), branch: BRANCH, ...(remote.has(n.id) && n.sha ? { sha: n.sha } : {}),
         } });
         await Store.sent(n.id, content.sha, n.rev);
       }
