@@ -254,7 +254,7 @@
 
   function mount() {
     const w = hung[seen], W = innerWidth, H = innerHeight, plaque = $('#plaque');
-    const beside = !narrow(), between = (lo, v, hi) => Math.round(Math.max(lo, Math.min(v, hi)));
+    const beside = W >= 560 && W > H * 1.1, between = (lo, v, hi) => Math.round(Math.max(lo, Math.min(v, hi)));
     const fw = between(12, Math.min(W, H) * .03, 34);
     viewing.classList.toggle('beside', beside);
     if (beside) { // picture and plaque hang as a pair, the picture as tall as the wall allows
@@ -264,9 +264,10 @@
       cx = left + fw + base[0] / 2; cy = H / 2;
       plaque.style.cssText = `left:${left + base[0] + fw * 2 + gap}px;width:${pw}px`;
     } else {
-      base = fit(w.ar, W * .94 - fw * 2, H * .74 - fw * 2);
-      cx = W / 2; cy = H * .46;
       plaque.style.cssText = '';
+      const top = $('#viewing .controls').getBoundingClientRect().bottom + 4, room = plaque.offsetTop - 16 - top;
+      base = fit(w.ar, W * .94 - fw * 2, room - fw * 2);
+      cx = W / 2; cy = top + room / 2;
     }
     frame.style.setProperty('--fw', fw + 'px');
     frame.style.width = base[0] + 'px'; frame.style.height = base[1] + 'px';
@@ -276,9 +277,8 @@
   function present(i) {
     seen = i; S = 1; X = Y = 0;
     const w = hung[i];
-    mount(); place();
     $('#plaque').replaceChildren(...[['b', w.artist], ['em', w.title], ['span', w.date]].filter(x => x[1]).map(([t, x]) => el(t, '', x)));
-    drawCover();
+    drawCover(); mount(); place();
     $('#prev').disabled = i === 0; $('#next').disabled = i === hung.length - 1;
     // Start with what the wall already loaded, then swap in the full-detail file.
     picture.alt = w.title;
