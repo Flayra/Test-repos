@@ -40,7 +40,7 @@ const Sources = (() => {
         OPTIONAL { ?page schema:about ?a; schema:isPartOf <https://en.wikipedia.org/> }
         SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,fr,de,nl,it,es" }
       } ORDER BY DESC(?links) LIMIT 1`);
-      return a && { none: true, name: a.aLabel.value, born: yearOf(a.born?.value), died: yearOf(a.died?.value), page: a.page?.value || null };
+      return a && { none: true, id: a.a.value.split('/').pop(), name: a.aLabel.value, born: yearOf(a.born?.value), died: yearOf(a.died?.value), page: a.page?.value || null };
     };
     const who = ids => person(ids).catch(e => { console.warn(e); return null; });
     let hit, close = [];
@@ -57,12 +57,15 @@ const Sources = (() => {
       return (await pick(exact)) || who(exact);
     }
     if (hit || (hit = await who(close))) return hit;
-    // Misspelt, or words out of order: fuzzy search among people.
-    const words = plain(name).split(' ').filter(Boolean).map(w => (w.length > 3 ? w + '~' : w)).join(' ');
-    if (!words) return null;
-    const loose = await wikidata({ action: 'query', list: 'search', srsearch: `${words} haswbstatement:P31=Q5`, srlimit: 20 });
-    close = (loose.query?.search || []).map(s => s.title);
-    return (await pick(close)) || who(close);
+    // A surname alone, or words out of order: search among people. Then the same, allowing for misspelling.
+    const words = plain(name).split(' ').filter(Boolean);
+    if (!words.length) return null;
+    for (const loose of [words, words.map(w => (w.length > 3 ? w + '~' : w))]) {
+      const found = await wikidata({ action: 'query', list: 'search', srsearch: `${loose.join(' ')} haswbstatement:P31=Q5`, srlimit: 20 });
+      close = (found.query?.search || []).map(s => s.title);
+      if ((hit = (await pick(close)) || (await who(close)))) return hit;
+    }
+    return null;
   }
 
   // The first two paragraphs of the artist's Wikipedia article, trimmed to fit on a wall.
@@ -258,5 +261,55 @@ const Sources = (() => {
     return { artist: artist || { name: inTime[0]?.artist || name }, works: [...famous, ...inTime, ...rest], late: lateDone, words,
       failed: failed || shut === museums.length }; // one museum being shut doesn't mean the search didn't work
   }
-  return { show, about };
+  /* Artists with full galleries, for when someone's own work can't be shown. Keys are Wikidata ids
+     (movements and kinds of work first, then countries); every name here has plenty of free pictures. */
+  const KIN = [[2, {
+    'Q39427 Q3505455 Q147516': 'Hieronymus Bosch, Odilon Redon, Henri Rousseau, Giuseppe Arcimboldo', // surrealism, magic realism
+    'Q177725 Q217213': 'Wassily Kandinsky, Paul Klee, Claude Monet', // abstract expressionism, action painting
+    'Q128115 Q182331': 'Wassily Kandinsky, Piet Mondrian, Paul Klee, Kazimir Malevich', // abstract, op art
+    'Q134147': 'Henri de Toulouse-Lautrec, Alphonse Mucha, Hokusai', // pop art
+    'Q80113 Q589655': 'Egon Schiele, Edvard Munch, Ernst Ludwig Kirchner, Franz Marc', // expressionism, neo-expressionism
+    'Q42934': 'Juan Gris, Robert Delaunay, Paul Cézanne', // cubism
+    'Q17514 Q17516': 'Henri de Toulouse-Lautrec, Francisco Goya, Egon Schiele', // graffiti, street art
+    'Q2642826 Q10857409 Q749832': 'Winslow Homer, Thomas Eakins, Gustave Courbet', // realism, hyperrealism
+    'Q40415': 'Claude Monet, Berthe Morisot, Joaquín Sorolla', // impressionism
+    'Q10373653 Q18761202': 'John Singer Sargent, J. M. W. Turner, Winslow Homer', // watercolor
+  }], [1, {
+    'Q30': 'Winslow Homer, John Singer Sargent, Thomas Eakins, George Bellows',
+    'Q145 Q21 Q27': 'J. M. W. Turner, John Constable, James McNeill Whistler',
+    'Q408 Q664': 'Arthur Streeton, Tom Roberts, J. M. W. Turner',
+    'Q16': 'Tom Thomson, Winslow Homer',
+    'Q183': 'Caspar David Friedrich, Franz Marc, August Macke',
+    'Q40': 'Gustav Klimt, Egon Schiele',
+    'Q142': 'Claude Monet, Paul Cézanne, Edgar Degas',
+    'Q29': 'Francisco Goya, Joaquín Sorolla, Diego Velázquez',
+    'Q38': 'Caravaggio, Amedeo Modigliani, Canaletto',
+    'Q55 Q29999': 'Johannes Vermeer, Vincent van Gogh, Rembrandt',
+    'Q31': 'James Ensor, Pieter Brueghel the Elder',
+    'Q36': 'Jacek Malczewski, Olga Boznańska',
+    'Q159 Q34266 Q15180 Q212': 'Ilya Repin, Isaac Levitan, Ivan Aivazovsky',
+    'Q17': 'Hokusai, Hiroshige, Kitagawa Utamaro',
+    'Q148 Q13426199 Q865': 'Hokusai, Claude Monet',
+    'Q34': 'Anders Zorn, Carl Larsson',
+    'Q35 Q20': 'Edvard Munch, Vilhelm Hammershøi',
+  }]];
+  const ANYONE = 'Claude Monet, John Singer Sargent, Hokusai';
+
+  // Three of them who share the most with this artist.
+  async function alike({ id, name }) {
+    const score = new Map(), names = s => s.split(', ');
+    const rows = !/^Q\d+$/.test(id || '') ? [] : await sparql(`SELECT DISTINCT ?p ?t ?tLabel WHERE {
+      VALUES ?p { wdt:P135 wdt:P136 wdt:P106 wdt:P27 wdt:P737 } wd:${id} ?p ?t
+      SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul" } }`).catch(e => { console.warn(e); return []; }); // then anyone will do
+    const credit = (n, points) => score.set(n, (score.get(n) || 0) + points);
+    const traits = new Set(rows.map(r => r.t.value.split('/').pop()));
+    const all = new Set(KIN.flatMap(([, group]) => Object.values(group).flatMap(names)));
+    for (const r of rows) if (r.p.value.endsWith('/P737') && all.has(r.tLabel?.value)) credit(r.tLabel.value, 3); // named as an influence
+    for (const [points, group] of KIN) for (const [ids, who] of Object.entries(group))
+      if (ids.split(' ').some(i => traits.has(i))) names(who).forEach((n, i) => credit(n, points - i * .1));
+    names(ANYONE).forEach((n, i) => credit(n, .03 - i * .01));
+    return [...score].sort((a, b) => b[1] - a[1]).map(s => s[0]).filter(n => plain(n) !== plain(name)).slice(0, 3);
+  }
+
+  return { show, about, alike };
 })();

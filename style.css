@@ -12,6 +12,12 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* Entrance: the artist's name is the lettering on the wall */
 #entrance{height:100%;display:grid;place-items:center;padding:0 6vw 8vh;background:radial-gradient(70vw 60vh at 50% 42%,var(--pool),transparent)}
 #ask{width:min(1200px,100%);text-align:center}
+#alike{display:flex;flex-wrap:wrap;justify-content:center;gap:0 24px;color:var(--soft);font-size:17px}
+#alike>*,.end>:is(a,span){min-height:44px;display:flex;align-items:center}
+#alike a,.end>a{color:var(--ink);text-decoration:none}
+#alike a:hover,.end>a:hover{text-decoration:underline;text-underline-offset:4px}
+.end>a{font-size:clamp(20px,2vw,28px);font-weight:500;letter-spacing:-.01em}
+.end>span{color:var(--soft)}
 #ask label{color:var(--soft);font-size:17px}
 #name{width:100%;margin:.12em 0;padding:.1em 0;background:none;border:0;outline:0;color:var(--ink);caret-color:var(--f1);text-align:center;
   font:500 clamp(40px,8.5vw,128px)/1.1 "Instrument Sans",Helvetica,Arial,sans-serif;letter-spacing:-.035em}

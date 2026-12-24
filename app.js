@@ -83,10 +83,18 @@
     return [inCopyright(a) ? `${a.name}’s work is still in copyright, so there are no free pictures to show.` : `No free pictures of ${a.name}’s work yet.`, link];
   }
 
+  // Other galleries to walk, when this one is bare
+  async function suggest(box, a, mine) {
+    const names = await Sources.alike(a);
+    if (mine !== visit || !names.length) return;
+    box.replaceChildren(el('span', '', 'Try next'), ...names.map(n => { const l = el('a', '', n); l.href = '#' + encodeURIComponent(n); return l; }));
+  }
+
   function showEntrance(message, extra) {
     walk.hidden = true; walk.replaceChildren(); hung = []; saved = null;
     entrance.hidden = false; collections.hidden = true;
     controls();
+    $('#alike').replaceChildren();
     status.replaceChildren(message || '', ...(extra ? [' ', extra] : []));
     document.title = 'Solo show';
     stir();
@@ -112,6 +120,7 @@
     if (mine !== visit) return;
     if (!show.works.length) {
       showEntrance(...whyEmpty(show));
+      if (show.artist.none) suggest($('#alike'), show.artist, mine);
       return nameBox.focus();
     }
     ({ artist, works: pool } = show); partial = show.failed;
@@ -123,6 +132,7 @@
     hang(0);
     stir();
     show.words?.then(a => addAbout(a, mine));
+    if (pool.length < 12 && !partial) suggest(walk.querySelector('.end'), artist, mine);
     show.late.then(more => { if (mine === visit && !saved && more.length) { pool.push(...more); drawEnd(); } });
   }
 
