@@ -24,8 +24,17 @@ const Sources = (() => {
       } GROUP BY ?a ?aLabel ?born ?died ORDER BY DESC(?n) LIMIT 1`);
       return a && { id: a.a.value.split('/').pop(), name: a.aLabel.value, born: yearOf(a.born?.value), died: yearOf(a.died?.value) };
     };
-    const exact = await wikidata({ action: 'wbsearchentities', search: name, language: 'en', uselang: 'en', limit: 20 });
-    const hit = await pick(exact.search.map(s => s.id));
+    let hit;
+    try {
+      const { search } = await wikidata({ action: 'wbsearchentities', search: name, language: 'en', uselang: 'en', limit: 20 });
+      hit = await pick(search.map(s => s.id));
+    } catch (e) { // name search is down or throttled: match names exactly in the query service instead
+      console.warn(e);
+      const title = name.toLowerCase().replace(/(^|[\s-])\p{L}/gu, c => c.toUpperCase());
+      const forms = [...new Set([name, title, title.replace(/ (Van|Der|Den|De|Di|Da|Del|La|Le|Von) /g, c => c.toLowerCase())])];
+      const ids = await sparql(`SELECT DISTINCT ?a WHERE { VALUES ?l { ${forms.map(f => JSON.stringify(f) + '@en').join(' ')} } ?a rdfs:label|skos:altLabel ?l } LIMIT 50`);
+      return pick(ids.map(b => b.a.value.split('/').pop()).filter(id => /^Q\d+$/.test(id)));
+    }
     if (hit) return hit;
     // Misspelt, or words out of order: fuzzy search among people.
     const words = plain(name).split(' ').filter(Boolean).map(w => (w.length > 3 ? w + '~' : w)).join(' ');
@@ -44,12 +53,15 @@ const Sources = (() => {
   const ordinal = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th');
 
   async function fromWikimedia(artist) {
-    const rows = await sparql(`SELECT ?w ?wLabel ?img ?links ?d ?p ?c WHERE {
-      { SELECT DISTINCT ?w ?links WHERE { ?w wdt:P170 wd:${artist.id}; wdt:P18 []; wikibase:sitelinks ?links } ORDER BY DESC(?links) LIMIT 400 }
-      ?w wdt:P18 ?img.
-      OPTIONAL { ?w p:P571 ?s. ?s psv:P571 [ wikibase:timeValue ?d; wikibase:timePrecision ?p ]. OPTIONAL { ?s pq:P1480 ?c } }
+    // The named subquery matters: without it this takes a minute for a prolific artist.
+    const rows = await sparql(`SELECT ?w ?wLabel ?img ?links ?d ?p ?c WITH {
+      SELECT ?w ?links (SAMPLE(?i) AS ?img) WHERE { ?w wdt:P170 wd:${artist.id}; wdt:P18 ?i; wikibase:sitelinks ?links } GROUP BY ?w ?links ORDER BY DESC(?links) LIMIT 240
+    } AS %top WHERE {
+      INCLUDE %top.
+      OPTIONAL { ?w p:P571 ?s. ?s psv:P571 ?v. ?v wikibase:timeValue ?d; wikibase:timePrecision ?p. OPTIONAL { ?s pq:P1480 ?c } }
       SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,fr,de,nl,it,es,pt,ja" }
-    } ORDER BY DESC(?links)`);
+    }`);
+    rows.sort((a, b) => b.links.value - a.links.value);
     const works = new Map(), files = new Set();
     for (const r of rows) {
       const file = decodeURIComponent(r.img.value.split('/').pop()).replace(/_/g, ' ');
@@ -57,7 +69,7 @@ const Sources = (() => {
       files.add(file);
       const title = r.wLabel?.value || '';
       works.set(r.w.value, {
-        file, title: /^Q\d+$/.test(title) || !title ? 'Untitled' : title, artist: artist.name, year: yearOf(r.d?.value),
+        qid: r.w.value.split('/').pop(), file, title: /^Q\d+$/.test(title) || !title ? 'Untitled' : title, artist: artist.name, year: yearOf(r.d?.value),
         date: dateText(r.d?.value, +r.p?.value, r.c?.value.endsWith('Q5727902')), rank: +r.links.value,
       });
     }
@@ -70,15 +82,53 @@ const Sources = (() => {
       const back = new Map((query.normalized || []).map(n => [n.to, n.from]));
       for (const p of Object.values(query.pages)) if (p.imageinfo) info.set((back.get(p.title) || p.title).slice(5), p.imageinfo[0]);
     }));
+    if (!info.size) return measure(list.slice(0, 60));
     return list.flatMap(w => {
-      const i = info.get(w.file);
+      let i = info.get(w.file);
       if (!i || !/jpeg|png|tiff|webp/.test(i.mime)) return [];
+      i = { ...i, url: i.url.split('?')[0], thumburl: i.thumburl.split('?')[0] }; // no tracking tags in saved addresses
       // Widths Wikimedia keeps ready-made; other widths can be refused.
       const sizes = i.width > 960 ? [960, 1280, 1920, 3840].filter(s => s < i.width).map(s => [s, i.thumburl.replace(/960px-(?!.*960px-)/, s + 'px-')]) : [];
       if (!/tiff/.test(i.mime) && i.width <= 5000) sizes.push([i.width, i.url]);
       return sizes.length ? [{ ...w, ar: i.width / i.height, long: Math.max(i.width, i.height), sizes,
         thumb: i.width > 960 ? i.thumburl.replace(/960px-(?!.*960px-)/, '330px-') : sizes[0][1] }] : [];
     });
+  }
+
+  // When Commons won't describe its files, work out the addresses and measure the pictures themselves.
+  async function measure(list) {
+    const out = [], queue = [...list.entries()];
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      for (let next; (next = queue.shift());) {
+        const [n, w] = next, file = w.file.replace(/ /g, '_'), h = md5(file), name = encodeURIComponent(file);
+        if (!/\.(jpe?g|png)$/i.test(file)) continue;
+        const at = s => `https://upload.wikimedia.org/wikipedia/commons/thumb/${h[0]}/${h.slice(0, 2)}/${name}/${s}px-${name}`;
+        try {
+          const im = new Image(); im.src = at(960); await im.decode();
+          out[n] = { ...w, ar: im.naturalWidth / im.naturalHeight, long: 1920, thumb: at(960), sizes: [960, 1920, 3840].map(s => [s, at(s)]) };
+        } catch {}
+      }
+    }));
+    return out.filter(Boolean);
+  }
+  // Commons files live in folders named by the MD5 of the file name.
+  function md5(text) {
+    const b = [...new TextEncoder().encode(text)], bits = b.length * 8, rot = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+    b.push(128); while (b.length % 64 !== 56) b.push(0);
+    for (let i = 0; i < 8; i++) b.push(i < 4 ? (bits >>> (8 * i)) & 255 : 0);
+    let h = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476];
+    for (let o = 0; o < b.length; o += 64) {
+      const m = Array.from({ length: 16 }, (_, i) => b[o + i * 4] | b[o + i * 4 + 1] << 8 | b[o + i * 4 + 2] << 16 | b[o + i * 4 + 3] << 24);
+      let [A, B, C, D] = h;
+      for (let i = 0; i < 64; i++) {
+        const k = i >> 4;
+        const f = [(B & C) | (~B & D), (D & B) | (~D & C), B ^ C ^ D, C ^ (B | ~D)][k], g = [i, 5 * i + 1, 3 * i + 5, 7 * i][k] % 16;
+        const x = (A + f + Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) + m[g]) | 0, r = rot[k * 4 + i % 4];
+        [A, D, C, B] = [D, C, B, (B + (x << r | x >>> (32 - r))) | 0];
+      }
+      h = h.map((v, i) => (v + [A, B, C, D][i]) | 0);
+    }
+    return h.map(v => [0, 8, 16, 24].map(s => ((v >>> s) & 255).toString(16).padStart(2, '0')).join('')).join('');
   }
 
   // Museums file copies and followers under the master's name; leave those out.
@@ -92,11 +142,15 @@ const Sources = (() => {
     const { data } = await getJSON(q('https://api.artic.edu/api/v1/artworks/search', {
       q: name, 'query[term][is_public_domain]': 'true', limit: 80, fields: 'title,date_display,date_start,artist_title,image_id,thumbnail',
     }));
-    return data.filter(d => d.image_id && d.thumbnail?.width && isBy(d.artist_title, name)).map(d => ({
+    const works = data.filter(d => d.image_id && d.thumbnail?.width && isBy(d.artist_title, name)).map(d => ({
       title: d.title, artist: name, date: d.date_display || '', year: d.date_start, ar: d.thumbnail.width / d.thumbnail.height,
       long: Math.max(d.thumbnail.width, d.thumbnail.height), thumb: `https://www.artic.edu/iiif/2/${d.image_id}/full/400,/0/default.jpg`,
       sizes: [843, 1686].filter(s => s <= d.thumbnail.width).map(s => [s, `https://www.artic.edu/iiif/2/${d.image_id}/full/${s},/0/default.jpg`]),
     })).filter(w => w.sizes.length);
+    if (!works.length) return works;
+    const im = new Image(); im.src = works[0].thumb;
+    await im.decode(); // Chicago sometimes refuses pictures to other sites; if so, leave its works out
+    return works;
   }
 
   async function fromCleveland(name) {
@@ -104,26 +158,27 @@ const Sources = (() => {
     return data.filter(d => d.images?.web && d.creators?.some(c => isBy(c.description?.split('(')[0], name) && !/after|follower|workshop/i.test(c.qualifier || ''))).map(d => {
       const sizes = [d.images.web, d.images.print].filter(Boolean).map(i => [+i.width, i.url]);
       const big = d.images.print || d.images.web;
-      return { title: d.title, artist: name, date: d.creation_date || '', year: d.creation_date_earliest, ar: big.width / big.height, long: Math.max(big.width, big.height), sizes, thumb: d.images.web.url };
+      return { title: d.title, artist: name, date: d.creation_date || '', year: d.creation_date_earliest, ar: big.width / big.height, long: Math.max(big.width, big.height), sizes, thumb: d.images.web.url, qid: qid(d.external_resources?.wikidata) };
     });
   }
 
   async function fromMet(name) {
     const api = 'https://collectionapi.metmuseum.org/public/collection/v1/';
-    const { objectIDs } = await getJSON(q(api + 'search', { artistOrCulture: true, hasImages: true, q: name }));
+    const { objectIDs } = await getJSON(q(api.replace('v1/', 'v1.1/') + 'search', { artistOrCulture: true, hasImages: true, q: name, offset: 0, limit: 40 }));
     const got = await Promise.allSettled((objectIDs || []).slice(0, 40).map(async id => {
       const d = await getJSON(api + 'objects/' + id);
       if (!d.isPublicDomain || !d.primaryImage || d.artistPrefix || !isBy(d.artistDisplayName, name)) return null;
       const im = new Image(); // the Met doesn't publish proportions, so measure the small one
       im.src = d.primaryImageSmall || d.primaryImage;
       await im.decode();
-      return { title: d.title, artist: name, date: d.objectDate || '', year: d.objectBeginDate || null, ar: im.naturalWidth / im.naturalHeight, long: 3000, thumb: im.src,
+      return { title: d.title, artist: name, date: d.objectDate || '', year: d.objectBeginDate || null, ar: im.naturalWidth / im.naturalHeight, long: 3000, thumb: im.src, qid: qid(d.objectWikidata_URL),
         sizes: [[im.naturalWidth, im.src], [Math.max(3000, im.naturalWidth + 1), d.primaryImage]] };
     }));
     return got.map(g => g.value).filter(Boolean);
   }
 
-  const sameWork = (a, b) => plain(a.title).replace(/^(the|a|an) /, '') === plain(b.title).replace(/^(the|a|an) /, '')
+  const qid = v => /Q\d+/.exec([v].flat().join(' '))?.[0] || null;
+  const sameWork = (a, b) => (a.qid && a.qid === b.qid) || plain(a.title).replace(/^(the|a|an) /, '') === plain(b.title).replace(/^(the|a|an) /, '')
     && (a.year == null || b.year == null || Math.abs(a.year - b.year) <= 3);
 
   /* Resolves to {artist, works, late}. `works` is best-known first; `late` resolves to
