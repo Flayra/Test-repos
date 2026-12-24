@@ -82,7 +82,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   box-shadow:0 0 0 1px rgba(0,0,0,.07),0 1px 1px rgba(0,0,0,.25),0 5px 12px -3px var(--cast)}
 #plaque b{font-weight:600;font-size:15px}
 #plaque em{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:7;overflow:hidden}
-#plaque span{color:#5d5952}
+#plaque span{color:#5d5952;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .beside #card{bottom:auto;top:50%;transform:translateY(-50%);max-width:none}
 .beside #card p{justify-content:flex-start;margin:6px 0 0 -11px}
 body:has(#viewing:not(.beside)) #plaque em{-webkit-line-clamp:2}

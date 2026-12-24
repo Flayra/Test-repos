@@ -26,6 +26,7 @@ const Store = (() => {
   const https = u => typeof u === 'string' && u.startsWith('https://');
   const cleanWork = w => ({
     title: text(w.title) || 'Untitled', artist: text(w.artist), date: text(w.date), year: Number.isFinite(w.year) ? w.year : null,
+    ...(typeof w.medium === 'string' ? { medium: text(w.medium) } : {}), // absent until someone has looked
     ar: w.ar, sizes: w.sizes.map(([s, u]) => [s, u]), thumb: https(w.thumb) ? w.thumb : w.sizes[0][1],
   });
   const cleanAbout = a => (Array.isArray(a?.text) ? { text: a.text.slice(0, 2).map(text), page: https(a.page) ? a.page : '' } : null);

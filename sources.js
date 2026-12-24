@@ -1,5 +1,5 @@
 /* Finds an artist and their works in open collections. No keys, no server.
-   Work: {title, artist, date, year, ar, sizes:[[width,url]…] ascending, thumb, rank} */
+   Work: {title, artist, medium, date, year, ar, sizes:[[width,url]…] ascending, thumb, rank} */
 const Sources = (() => {
   const getJSON = async (url, ms = 20000, tries = 3) => {
     const r = await fetch(url, { signal: AbortSignal.timeout(ms) });
@@ -102,7 +102,79 @@ const Sources = (() => {
   }
   const ordinal = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th');
 
+  const cap = s => s && s[0].toUpperCase() + s.slice(1);
+  const and = l => (l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l.at(-1) : l[0] || '');
+  // "Oil on canvas", from separate notes of what a work is made with and what it is made on
+  const SUPPORT = /^(.*canvas|.*panel|.*paper|.*board|.*wood|wood.*|linen|copper|silk|parchment|vellum|jute|plaster|wall)$/i;
+  function phrase(parts, kinds) {
+    const made = new Set(), on = new Set();
+    for (const { label, part } of parts) {
+      if (!label || /^Q\d+$/.test(label) || (part && part !== 'Q861259')) continue; // other parts are frames and the like
+      (part || SUPPORT.test(label) ? on : made).add(label.replace(/^(oil|acrylic|tempera|gouache|watercolou?r|pastel) paint$/i, '$1'));
+    }
+    if (made.size > 1) made.delete('paint');
+    const wet = s => (/oil|tempera|acrylic|watercolou?r|gouache|ink|paint/i.test(s) ? 0 : 1);
+    // With no paint or pencil noted, plaster or wood is what it's made of, not what it's painted on
+    if (!made.size && !parts.some(p => p.part)) for (const o of on) if (/plaster|wood|copper|silk/i.test(o)) { on.delete(o); made.add(o); }
+    const first = and([...made].sort((a, b) => wet(a) - wet(b)).slice(0, 4)), last = and([...on].slice(0, 2));
+    if (first || last) return cap([first, last && 'on ' + last].filter(Boolean).join(' '));
+    const kind = kinds.find(k => !/series|collection|album|set of/i.test(k) && /drawing|print|watercolou?r|etching|engraving|lithograph|woodcut|photograph|sketch|fresco|mural|pastel/i.test(k)) || '';
+    return cap(/impression of a print/i.test(kind) ? 'print' : kind.replace(/^(etching|engraving|lithograph|woodcut) print$/i, '$1'));
+  }
+
+  // What each of an artist's works is made of, by Wikidata id and by picture file. '' means nobody has noted it.
+  const fileOf = url => { try { return decodeURIComponent(url.split('/').pop()).replace(/_/g, ' '); } catch { return ''; } };
+  async function mediums(id, ms) {
+    const get = query => getJSON(q('https://query.wikidata.org/sparql', { query, format: 'json' }), ms);
+    const { results } = await get(`SELECT ?w ?i ?m ?mLabel ?part ?kindLabel WITH {
+      SELECT ?w ?links (SAMPLE(?x) AS ?i) WHERE { ?w wdt:P170 wd:${id}; wdt:P18 ?x; wikibase:sitelinks ?links } GROUP BY ?w ?links ORDER BY DESC(?links) LIMIT 240
+    } AS %top WHERE {
+      INCLUDE %top.
+      OPTIONAL { ?w wdt:P31 ?kind }
+      OPTIONAL { ?w p:P186 ?s. ?s ps:P186 ?m. OPTIONAL { ?s pq:P518 ?part } }
+      SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul" }
+    }`);
+    const works = new Map();
+    for (const r of results.bindings) {
+      const w = works.get(r.w.value) || { file: fileOf(r.i.value), parts: [], kinds: [] };
+      works.set(r.w.value, w);
+      if (r.m) w.parts.push({ label: r.mLabel?.value, part: r.part?.value.split('/').pop() });
+      if (r.kindLabel) w.kinds.push(r.kindLabel.value);
+    }
+    const found = new Map();
+    for (const [w, { file, parts, kinds }] of works) { const p = phrase(parts, kinds); found.set(w.split('/').pop(), p); if (!found.get(file)) found.set(file, p); }
+    return found;
+  }
+
+  // For shows saved before mediums were kept: fills in what can be found, and says whether anything changed.
+  async function addMediums(works) {
+    const byArtist = new Map();
+    for (const w of works) if (w.medium === undefined) byArtist.set(w.artist, [...(byArtist.get(w.artist) || []), w]);
+    let changed = false;
+    for (const [name, list] of [...byArtist].slice(0, 12)) { // a long Favorites catches up over a few visits
+      const at = host => list.filter(w => new URL(w.sizes[0][1]).hostname.endsWith(host));
+      const fill = (some, find) => some.forEach(w => { w.medium = find(w) || ''; changed = true; });
+      const commons = at('wikimedia.org');
+      if (commons.length) try {
+        const a = await findArtist(name);
+        if (a && !a.none) {
+          const found = await mediums(a.id, 30000);
+          fill(commons, w => { const p = new URL(w.sizes[0][1]).pathname.split('/'); return found.get(fileOf(p[p.indexOf('thumb') + 1 ? p.length - 2 : p.length - 1])); });
+        }
+      } catch (e) { console.warn(e); }
+      for (const [host, from] of [['artic.edu', fromChicago], ['clevelandart.org', fromCleveland], ['metmuseum.org', fromMet]]) {
+        const some = at(host);
+        if (some.length) try {
+          const found = new Map((await from(name)).map(w => [w.sizes[0][1], w.medium]));
+          fill(some, w => found.get(w.sizes[0][1]));
+        } catch (e) { console.warn(e); }
+      }
+    }
+    return changed;
+  }
+
   async function fromWikimedia(artist) {
+    const asked = mediums(artist.id, 5000).catch(e => { console.warn(e); return null; });
     // The named subquery matters: without it this takes a minute for a prolific artist.
     const rows = await sparql(`SELECT ?w ?wLabel ?img ?links ?d ?p ?c WITH {
       SELECT ?w ?links (SAMPLE(?i) AS ?img) WHERE { ?w wdt:P170 wd:${artist.id}; wdt:P18 ?i; wikibase:sitelinks ?links } GROUP BY ?w ?links ORDER BY DESC(?links) LIMIT 240
@@ -123,6 +195,8 @@ const Sources = (() => {
         date: dateText(r.d?.value, +r.p?.value, r.c?.value.endsWith('Q5727902')), rank: +r.links.value,
       });
     }
+    const found = await asked;
+    if (found) for (const w of works.values()) w.medium = found.get(w.qid) || '';
     const list = [...works.values()], info = new Map(), batches = [];
     for (let i = 0; i < list.length; i += 50) batches.push(list.slice(i, i + 50));
     await Promise.allSettled(batches.map(async b => {
@@ -190,10 +264,10 @@ const Sources = (() => {
 
   async function fromChicago(name) {
     const { data } = await getJSON(q('https://api.artic.edu/api/v1/artworks/search', {
-      q: name, 'query[term][is_public_domain]': 'true', limit: 80, fields: 'title,date_display,date_start,artist_title,image_id,thumbnail',
+      q: name, 'query[term][is_public_domain]': 'true', limit: 80, fields: 'title,medium_display,date_display,date_start,artist_title,image_id,thumbnail',
     }));
     const works = data.filter(d => d.image_id && d.thumbnail?.width && isBy(d.artist_title, name)).map(d => ({
-      title: d.title, artist: name, date: d.date_display || '', year: d.date_start, ar: d.thumbnail.width / d.thumbnail.height,
+      title: d.title, artist: name, medium: cap(d.medium_display || ''), date: d.date_display || '', year: d.date_start, ar: d.thumbnail.width / d.thumbnail.height,
       long: Math.max(d.thumbnail.width, d.thumbnail.height), thumb: `https://www.artic.edu/iiif/2/${d.image_id}/full/400,/0/default.jpg`,
       sizes: [843, 1686].filter(s => s <= d.thumbnail.width).map(s => [s, `https://www.artic.edu/iiif/2/${d.image_id}/full/${s},/0/default.jpg`]),
     })).filter(w => w.sizes.length);
@@ -208,7 +282,7 @@ const Sources = (() => {
     return data.filter(d => d.images?.web && d.creators?.some(c => isBy(c.description?.split('(')[0], name) && !/after|follower|workshop/i.test(c.qualifier || ''))).map(d => {
       const sizes = [d.images.web, d.images.print].filter(Boolean).map(i => [+i.width, i.url]);
       const big = d.images.print || d.images.web;
-      return { title: d.title, artist: name, date: d.creation_date || '', year: d.creation_date_earliest, ar: big.width / big.height, long: Math.max(big.width, big.height), sizes, thumb: d.images.web.url, qid: qid(d.external_resources?.wikidata) };
+      return { title: d.title, artist: name, medium: cap(d.technique || ''), date: d.creation_date || '', year: d.creation_date_earliest, ar: big.width / big.height, long: Math.max(big.width, big.height), sizes, thumb: d.images.web.url, qid: qid(d.external_resources?.wikidata) };
     });
   }
 
@@ -221,7 +295,7 @@ const Sources = (() => {
       const im = new Image(); // the Met doesn't publish proportions, so measure the small one
       im.src = d.primaryImageSmall || d.primaryImage;
       await im.decode();
-      return { title: d.title, artist: name, date: d.objectDate || '', year: d.objectBeginDate || null, ar: im.naturalWidth / im.naturalHeight, long: 3000, thumb: im.src, qid: qid(d.objectWikidata_URL),
+      return { title: d.title, artist: name, medium: cap(d.medium || ''), date: d.objectDate || '', year: d.objectBeginDate || null, ar: im.naturalWidth / im.naturalHeight, long: 3000, thumb: im.src, qid: qid(d.objectWikidata_URL),
         sizes: [[im.naturalWidth, im.src], [Math.max(3000, im.naturalWidth + 1), d.primaryImage]] };
     }));
     return got.map(g => g.value).filter(Boolean);
@@ -244,7 +318,10 @@ const Sources = (() => {
     const kept = [];
     const add = list => {
       const fresh = [];
-      for (const w of list) if (!kept.some(k => sameWork(k, w))) { kept.push(w); fresh.push(w); }
+      for (const w of list) {
+        const twin = kept.find(k => sameWork(k, w));
+        if (!twin) { kept.push(w); fresh.push(w); } else if (!twin.medium && w.medium) twin.medium = w.medium;
+      }
       return fresh;
     };
     const sharp = main.filter(w => w.long >= 1600);
@@ -321,5 +398,5 @@ const Sources = (() => {
     return [...score].sort((a, b) => b[1] - a[1]).map(s => s[0]).filter(n => plain(n) !== plain(name)).slice(0, 3);
   }
 
-  return { show, about, alike, everyone: EVERYONE };
+  return { show, about, alike, addMediums, everyone: EVERYONE };
 })();

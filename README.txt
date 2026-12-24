@@ -8,6 +8,8 @@ Pictures come from Wikidata / Wikimedia Commons, the Art Institute of Chicago,
 the Cleveland Museum of Art and the Met. Only freely licensed work is available,
 so most living and recent artists have little or nothing to show.
 
+The plaque in the framed view gives the artist, title, date and, when the source has it, the medium.
+
 The words about each artist are the opening of their English Wikipedia article (CC BY-SA).
 
 Moving: scroll, swipe or arrow keys. Click a picture to frame it; click again to go

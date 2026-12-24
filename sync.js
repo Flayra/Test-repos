@@ -48,7 +48,8 @@ const Sync = (() => {
         continue;
       }
       // Changed here and elsewhere: keep both, unless they differ only in where they hang.
-      const gist = s => JSON.stringify([s.title, s.artist, s.hung, s.storage, s.cover || '']);
+      // (Mediums don't count either: each device can look those up for itself.)
+      const gist = s => JSON.stringify([s.title, s.artist, s.hung, s.storage, s.cover || ''], (k, v) => (k === 'medium' ? undefined : v));
       if (mine && n?.dirty && !n.gone && gist(mine) !== gist(show) && !isOpen(id)) await Store.put({ ...mine, id: Store.newId(), title: mine.title + ' (from this device)' });
       if (!isOpen(id)) await Store.receive(show, sha);
     }

@@ -351,10 +351,11 @@
     frame.style.left = cx - base[0] / 2 - fw + 'px'; frame.style.top = cy - base[1] / 2 - fw + 'px';
   }
 
+  const drawPlaque = w => $('#plaque').replaceChildren(...[['b', w.artist], ['em', w.title], ['span', w.date], ['span', w.medium]].filter(x => x[1]).map(([t, x]) => el(t, '', x)));
   function present(i) {
     seen = i; S = 1; X = Y = 0;
     const w = hung[i];
-    $('#plaque').replaceChildren(...[['b', w.artist], ['em', w.title], ['span', w.date]].filter(x => x[1]).map(([t, x]) => el(t, '', x)));
+    drawPlaque(w);
     drawCover(); mount(); place();
     $('#prev').disabled = i === 0; $('#next').disabled = i === hung.length - 1;
     // Start with what the wall already loaded, then swap in the full-detail file.
@@ -471,6 +472,11 @@
     stepTo = '';
     // Shows saved before there was a wall text fetch it once, then keep it.
     if (!artist.about) Sources.about(artist).then(a => addAbout(a, mine)).catch(e => console.warn(e));
+    // The same goes for what each work is made of.
+    if (await Sources.addMediums([...hung, ...storage]).catch(e => { console.warn(e); }) && mine === visit && saved) {
+      keep();
+      if (viewing.open && hung[seen]) { drawPlaque(hung[seen]); mount(); place(); }
+    }
   }
 
   // Where the shows are kept, in plain words
