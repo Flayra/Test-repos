@@ -30,3 +30,5 @@ sources.js              finding artists and works
 store.js                saved shows in the browser
 sync.js                 copying them to GitHub
 app.js                  the walk, the framed view, arranging
+stamp.sh                run before committing a changed script or style, so browsers
+                        never mix old and new files

@@ -282,6 +282,8 @@
     $('#prev').disabled = i === 0; $('#next').disabled = i === hung.length - 1;
     // Start with what the wall already loaded, then swap in the full-detail file.
     picture.alt = w.title;
+    const spare = w.sizes.map(x => x[1]); // if one size won't load, try the others before giving up
+    picture.onerror = () => { if (hung[seen] === w && spare.length) picture.src = spare.shift(); };
     picture.src = w.node.querySelector('img').currentSrc || w.sizes[0][1];
     const best = w.sizes.at(-1)[1], fine = new Image();
     fine.src = best;
