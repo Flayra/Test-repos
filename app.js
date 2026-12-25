@@ -1,7 +1,8 @@
 {
   const $ = s => document.querySelector(s), root = document.documentElement;
   const entrance = $('#entrance'), ask = $('#ask'), nameBox = $('#name'), status = $('#status'), walk = $('#walk'), collections = $('#collections');
-  const viewing = $('#viewing'), stage = $('#stage'), frame = $('#frame'), picture = $('#picture');
+  const viewing = $('#viewing'), stage = $('#stage'), frame = $('#frame');
+  let picture = $('#picture');
   const ROOM = 60, calm = matchMedia('(prefers-reduced-motion:reduce)');
   const icons = {
     heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C5 15.6 2.8 12.3 2.8 8.9 2.8 6 5 4 7.5 4c1.9 0 3.5 1 4.5 2.8C13 5 14.6 4 16.5 4 19 4 21.2 6 21.2 8.9c0 3.4-2.2 6.7-9.2 11.6Z"/></svg>',
@@ -413,6 +414,7 @@
     const [rx, ry] = reach(), out = far < 1 ? Math.max(0, Math.min(1, (1 - S) / (1 - far))) : 0;
     X = rx ? Math.max(-rx, Math.min(rx, X)) : aside * out; Y = Math.max(-ry, Math.min(ry, Y));
     frame.style.transform = `translate(${X + pull}px,${Y}px) scale(${S})`;
+    frame.style.opacity = pull && hung[seen + (pull < 0 ? 1 : -1)] ? Math.max(.25, 1 - Math.abs(pull) / innerWidth * 1.3) : '';
   };
   const deepest = () => Math.max(2.5, Math.min(8, 2 * hung[seen].sizes.at(-1)[0] / base[0]));
   const zoom = (s, px = innerWidth / 2, py = innerHeight / 2) => {
@@ -444,7 +446,7 @@
   function walkAway() {
     if (away || !viewing.open) return;
     if (!hung[seen]) return viewing.close();
-    clearTimeout(turning); turning = 0; frame.classList.remove('away', 'held'); reveal(false);
+    slide?.finish(); frame.classList.remove('held'); reveal(false);
     lift(hung[seen]); onWall(); viewing.classList.add('leaving');
     away = setTimeout(() => viewing.close(), calm.matches ? 0 : PACE);
   }
@@ -482,19 +484,36 @@
     lift(hung[i]); onWall(); frame.getBoundingClientRect(); // begin where it hangs
     frame.classList.remove('held'); stand();
   }
-  let turning = 0;
+  // The old picture slides on the way the finger sent it, fading as it goes; the new one follows it in.
+  // Never waits for the last turn to finish, so quick swipes keep up.
+  let slide = null;
   function turn(d) {
     const to = seen + d;
-    if (turning || to < 0 || to >= hung.length) return;
-    frame.classList.add('away');
-    turning = setTimeout(() => {
-      turning = 0; frame.classList.add('held'); present(to); lift(hung[to]); // no gliding from where the last one was left
-      (picture.decode?.() ?? Promise.resolve()).catch(() => {}).then(() => frame.classList.remove('away', 'held'));
-    }, calm.matches ? 0 : 130);
+    if (to < 0 || to >= hung.length) return;
+    const now = getComputedStyle(frame), from = now.transform, seenAs = now.opacity, W = innerWidth, time = calm.matches ? 1 : 360;
+    slide?.cancel();
+    const old = el('div', 'going');
+    old.style.cssText = frame.style.cssText; old.style.transform = from; old.style.opacity = 0;
+    picture.removeAttribute('id'); picture.onerror = null; old.append(picture);
+    const fresh = Object.assign(el('img'), { id: 'picture', draggable: false });
+    picture = fresh; frame.append(fresh); frame.before(old);
+    old.animate([{ transform: `translate(0px,0px) ${from}`, opacity: seenAs }, { transform: `translate(${-d * W * .6}px,0px) ${from}`, opacity: 0 }],
+      { duration: time, easing: 'cubic-bezier(.25,.6,.3,1)' }).finished.catch(() => {}).then(() => old.remove());
+    frame.classList.add('held'); present(to); lift(hung[to]);
+    const home = frame.style.transform;
+    frame.style.opacity = 0;
+    const come = () => {
+      if (picture !== fresh || fresh.shownYet) return;
+      fresh.shownYet = true; frame.style.opacity = ''; frame.getBoundingClientRect(); frame.classList.remove('held');
+      if (!viewing.open || viewing.classList.contains('leaving')) return;
+      slide = frame.animate([{ transform: `translate(${d * W * .5}px,0px) ${home}`, opacity: 0 }, { transform: `translate(0px,0px) ${home}`, opacity: 1 }],
+        { duration: time, easing: 'cubic-bezier(.2,.7,.25,1)' });
+    };
+    fresh.decode().then(come, come); setTimeout(come, 160); // a slow picture doesn't hold things up
   }
   viewing.addEventListener('close', () => {
     clearTimeout(away); away = 0; viewing.classList.remove('leaving'); lift();
-    clearTimeout(turning); turning = 0; frame.classList.remove('away', 'held'); picture.removeAttribute('src'); reveal(false); letGo();
+    slide?.cancel(); stage.querySelectorAll('.going').forEach(x => x.remove()); frame.style.opacity = ''; frame.classList.remove('held'); picture.removeAttribute('src'); reveal(false); letGo();
     hung[seen]?.node.firstChild.focus({ preventScroll: true }); stir();
   });
   $('#prev').onclick = () => turn(-1); $('#next').onclick = () => turn(1);
@@ -516,6 +535,7 @@
     fingers.set(e.pointerId, e);
     if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) start.moved = true;
     if (!start.moved && fingers.size < 2) return;
+    slide?.finish();
     frame.classList.add('held');
     if (fingers.size === 2) {
       start.moved = start.pinch = true; pull = 0;
@@ -526,7 +546,7 @@
       const [rx] = reach(), dx = e.clientX - was.clientX, inside = Math.max(-rx, Math.min(rx, X + (rx ? dx : 0)));
       // Whatever the picture can't move is pulling towards the next work
       pull += dx - (rx ? inside - X : 0);
-      X = inside; Y += e.clientY - was.clientY; place(pull * .4);
+      X = inside; Y += e.clientY - was.clientY; place(hung[seen + (pull < 0 ? 1 : -1)] ? pull : pull * .25); // follows the finger; at either end, it holds back
     }
   });
   const release = e => {
@@ -537,11 +557,11 @@
     const pulled = pull; pull = 0;
     if (start.pinch) back = whole();
     if (start.moved || e.type === 'pointercancel') {
-      const down = e.clientY - start.y;
+      const down = e.clientY - start.y, d = pulled < 0 ? 1 : -1;
+      if (e.type !== 'pointercancel' && !start.pinch && Math.abs(pulled) > 40 && Math.abs(pulled) > Math.abs(down) && hung[seen + d]) return turn(d); // carries on from under the finger
       place();
       if (e.type === 'pointercancel' || start.pinch) return;
-      if (Math.abs(pulled) > 40 && Math.abs(pulled) > Math.abs(down)) turn(pulled < 0 ? 1 : -1);
-      else if (whole() && down > 70 && down > Math.abs(e.clientX - start.x)) walkAway();
+      if (whole() && down > 70 && down > Math.abs(e.clientX - start.x)) walkAway();
       return;
     }
     if (tapped && lastTap && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) { clearTimeout(tapped); tapped = 0; return step(e); }
@@ -807,7 +827,7 @@
 
   function takeOff(w) {
     const i = hung.indexOf(w);
-    if (i < 0 || turning) return;
+    if (i < 0) return;
     const before = w.node.offsetLeft < walk.scrollLeft, gone = w.node.offsetWidth;
     hung.splice(i, 1); storage.unshift(w); w.node.remove(); here = -1; keep();
     if (inFavorites()) loved.delete(face(w));

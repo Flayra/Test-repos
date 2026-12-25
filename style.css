@@ -76,10 +76,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #viewing::before{content:"";position:absolute;inset:0;background:var(--wall);animation:arrive .2s ease-out both;transition:opacity .24s ease-in}
 .leaving::before{opacity:0;animation:none!important}
 #stage{position:absolute;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#frame{position:absolute;will-change:transform;transition:transform .24s cubic-bezier(.22,.8,.3,1),opacity .13s}
+#frame,.going{position:absolute;will-change:transform,opacity}
+.going{pointer-events:none}
+#frame{transition:transform .24s cubic-bezier(.22,.8,.3,1),opacity .24s}
 #frame.held{transition:none}
-#frame.away{opacity:0}
-#picture{pointer-events:none;-webkit-touch-callout:none;display:block;width:100%;height:100%;color:transparent}
+#frame img,.going img{pointer-events:none;-webkit-touch-callout:none;display:block;width:100%;height:100%;color:transparent}
 .lifted .hang img{visibility:hidden}
 /* The marks: called by a tap, gone again in a moment */
 #card{position:absolute;left:calc(50% + (var(--sl) - var(--sr))/2);bottom:max(22px,var(--sb));translate:-50% 0;display:flex;padding:0 8px;border-radius:30px;background:rgba(12,12,13,.62);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#d8d4cd;opacity:0;transition:opacity .3s;pointer-events:none}
