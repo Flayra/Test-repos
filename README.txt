@@ -13,7 +13,7 @@ The label beside each picture gives the title, artist, date and, when the source
 The words about each artist are the opening of their English Wikipedia article (CC BY-SA).
 
 Moving: swipe, scroll, the arrows or arrow keys, one picture at a time. Click a picture to walk up to it (scroll or
-pinch to go closer, drag to look around). Esc walks away.
+pinch to go closer or further back, drag to look around). Esc walks away.
 Up close, H hearts a picture. L switches the lights, F goes full screen.
 
 Collections is a room of your saved shows, each hung as its cover: the first picture,

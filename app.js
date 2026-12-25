@@ -405,32 +405,37 @@
   walk.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; look(); }); } });
 
   /* ---------- alone with one work ---------- */
-  // Only the picture, as large as it fits, never cropped. S is how close you are: `far` shows it whole, and closer
-  // than that, dragging looks around. X, Y: how far it's moved from the middle.
+  // Only the picture, as large as it fits, never cropped. S is how close you are: `far` shows it whole, closer
+  // than that, dragging looks around, and further back leaves more wall around it. X, Y: how far it's moved from the middle.
   // Tap for the marks, tap twice to come closer or step back, swipe for the next work, swipe down to walk away.
-  let seen = 0, base = [0, 0], far = 1, aside = 0, S = 1, X = 0, Y = 0, back = true;
+  let seen = 0, base = [0, 0], far = 1, S = 1, X = 0, Y = 0, back = true;
+  let further = 1; // stepped back from the whole picture, by pinching: 1 is as large as fits, down to HALL
+  const GAP = 12, HALL = .5; // a slim strip of wall above and below
   const reach = () => [Math.max(0, base[0] * S - innerWidth) / 2, Math.max(0, base[1] * S - innerHeight) / 2];
+  const aside = () => { // only as far as it must, to keep clear of the phone's camera and clock
+    const [L, R] = sides(), half = base[0] * Math.min(S, far) / 2, W = innerWidth / 2;
+    return Math.max(0, half - (W - L)) - Math.max(0, half - (W - R));
+  };
   const place = (pull = 0) => { // pull: a finger dragging past the edge moves the picture a little, then lets it go
     const [rx, ry] = reach(), out = far < 1 ? Math.max(0, Math.min(1, (1 - S) / (1 - far))) : 0;
-    X = rx ? Math.max(-rx, Math.min(rx, X)) : aside * out; Y = Math.max(-ry, Math.min(ry, Y));
+    X = rx ? Math.max(-rx, Math.min(rx, X)) : aside() * out; Y = Math.max(-ry, Math.min(ry, Y));
     frame.style.transform = `translate(${X + pull}px,${Y}px) scale(${S})`;
     frame.style.opacity = pull && hung[seen + (pull < 0 ? 1 : -1)] ? Math.max(.25, 1 - Math.abs(pull) / innerWidth * 1.3) : '';
   };
   const deepest = () => Math.max(2.5, Math.min(8, 2 * hung[seen].sizes.at(-1)[0] / base[0]));
   const zoom = (s, px = innerWidth / 2, py = innerHeight / 2) => {
-    s = Math.max(far, Math.min(deepest(), s));
+    s = Math.max(far * HALL, Math.min(deepest(), s)); further = Math.min(1, s / far);
     const mx = px - innerWidth / 2, my = py - innerHeight / 2;
     X = mx - (mx - X) / S * s; Y = my - (my - Y) / S * s; S = s; place();
   };
   const near2 = () => Math.max(1, far * 1.6);
-  const stand = () => { S = back ? far : near2(); X = 0; Y = reach()[1] * .3; place(); };
+  const stand = () => { S = back ? far * further : near2(); X = 0; Y = reach()[1] * .3; place(); };
 
   function mount() {
     const w = hung[seen], W = innerWidth, H = innerHeight, [L, R] = sides(), fill = Math.max(W / w.ar, H);
     base = [fill * w.ar, fill];
-    const whole = fit(w.ar, W - L - R, H)[0];
+    const whole = fit(w.ar, W - L - R, H - 2 * GAP)[0];
     far = whole / base[0];
-    aside = Math.max(0, whole / 2 - (W / 2 - L)) - Math.max(0, whole / 2 - (W / 2 - R)); // only as far as it must
     frame.style.width = base[0] + 'px'; frame.style.height = base[1] + 'px';
     frame.style.left = (W - base[0]) / 2 + 'px'; frame.style.top = (H - base[1]) / 2 + 'px';
   }
@@ -478,7 +483,7 @@
 
   function view(i) {
     if (i < 0 || viewing.open) return;
-    back = true;
+    back = true; further = 1;
     frame.classList.add('held');
     viewing.showModal(); present(i); stage.focus?.(); reveal(true, 1800);
     lift(hung[i]); onWall(); frame.getBoundingClientRect(); // begin where it hangs
