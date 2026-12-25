@@ -389,7 +389,7 @@
     const fw = between(12, Math.min(W, H) * .03, 34);
     viewing.classList.toggle('beside', beside);
     if (beside) { // picture and plaque hang as a pair, the picture as tall as the wall allows
-      const edge = 26, gap = between(22, W * .03, 48), pw = between(150, W * .16, 230);
+      const edge = 26, gap = between(22, W * .03, 48), pw = between(130, W * .14, 200);
       base = fit(w.ar, W - L - R - pw - gap - edge * 2 - fw * 2, H - between(28, H * .06, 64) - fw * 2);
       const pair = base[0] + fw * 2 + gap + pw, left = Math.max(L + edge, Math.min((W - pair) / 2, W - R - edge - pair)); // centred if it can be
       cx = left + fw + base[0] / 2; cy = H / 2;

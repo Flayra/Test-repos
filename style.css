@@ -4,8 +4,8 @@
   --f1:#3b3029;--f2:#2a211c;--f3:#17110e;--f4:#211a16;--lip:#0b0807;--cast:rgba(30,25,20,.38);color-scheme:light}
 /* The edges a phone keeps for its camera, clock and battery */
 :root{--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
-/* An open folding phone keeps them down its right side. Leave room even if the browser doesn't say so. */
-@media(pointer:coarse) and (min-width:880px) and (max-width:1000px) and (min-height:460px) and (max-height:760px){:root{--sr:max(env(safe-area-inset-right,0px),72px)}}
+/* A folding phone keeps them down its right side, open or closed. Leave room even if the browser doesn't say so. */
+@media(pointer:coarse) and (min-width:880px) and (max-width:1000px) and (min-height:460px) and (max-height:760px),(pointer:coarse) and (min-width:450px) and (max-width:480px) and (min-height:480px) and (max-height:700px){:root{--sr:max(env(safe-area-inset-right,0px),72px)}}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
 html,body{height:100%;overflow:hidden}
@@ -77,19 +77,18 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #frame.close{cursor:grab}
 #frame.away{opacity:0}
 #picture{display:block;width:100%;height:100%;background:var(--lip)}
-/* The plaque: a printed card on the wall, white in either room */
-#card{position:absolute;left:50%;bottom:max(1vh,var(--sb));transform:translateX(-50%);width:max-content;max-width:min(300px,calc(100vw - 130px));transition:opacity .5s;pointer-events:none}
+/* The plaque: small lettering straight on the wall, so the picture is what you see */
+#card{position:absolute;left:calc(50% + (var(--sl) - var(--sr))/2);bottom:max(6px,var(--sb));transform:translateX(-50%);width:max-content;max-width:min(300px,calc(100vw - 130px - var(--sl) - var(--sr)));transition:opacity .5s;pointer-events:none}
 #card p{display:flex;justify-content:center;color:var(--soft)}
 #card button{width:44px;height:44px;pointer-events:auto}
 #card button:hover{color:var(--ink)}
-#plaque{display:grid;gap:3px;background:#f7f5f0;color:#1b1a18;padding:16px 18px 18px;font-size:14px;line-height:1.4;overflow-wrap:break-word;
-  box-shadow:0 0 0 1px rgba(0,0,0,.07),0 1px 1px rgba(0,0,0,.25),0 5px 12px -3px var(--cast)}
-#plaque b{font-weight:600;font-size:15px}
-#plaque em{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:7;overflow:hidden}
-#plaque span{color:#5d5952;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+#plaque{display:flex;flex-wrap:wrap;justify-content:center;gap:1px 0;color:var(--soft);font-size:13px;line-height:1.45;text-align:center;overflow-wrap:anywhere}
+#plaque>*{max-width:100%;font-weight:400;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;-webkit-line-clamp:2}
+#plaque em{order:-1;flex:0 0 100%;color:var(--ink);opacity:.85;-webkit-line-clamp:2}
+#viewing:not(.beside) #plaque :is(b,span):not(:last-child)::after{content:",\00a0"}
+.beside #plaque{display:grid;justify-content:start;gap:2px;text-align:left}.beside #plaque em{order:0;-webkit-line-clamp:6}.beside #plaque span{-webkit-line-clamp:3}
 .beside #card{bottom:auto;top:50%;transform:translateY(-50%);max-width:none}
-.beside #card p{justify-content:flex-start;margin:6px 0 0 -11px}
-body:has(#viewing:not(.beside)) #plaque em{-webkit-line-clamp:2}
+.beside #card p{justify-content:flex-start;margin:4px 0 0 -11px}
 .zoomed #card{opacity:0}.zoomed #card button{pointer-events:none}
 .beside #prev{left:auto;right:calc(66px + var(--sr))}
 
@@ -106,7 +105,7 @@ body:has(#viewing:not(.beside)) #plaque em{-webkit-line-clamp:2}
 @media(pointer:coarse){ /* fingers get a big target, right to the corner of the wall */
   .step{width:72px;height:72px;bottom:var(--sb)}.step svg{width:34px;height:34px}
   #prev{left:calc(4px + var(--sl))}#next{right:calc(4px + var(--sr))}.beside #prev{right:calc(80px + var(--sr))}
-  #card{max-width:min(300px,calc(100vw - 168px))}
+  #card{max-width:min(300px,calc(100vw - 168px - var(--sl) - var(--sr)))}
 }
 .still .controls:not(:has(:focus-visible)),.still.by-hand .controls{opacity:0;pointer-events:none}
 .still .step:not(:focus-visible){opacity:0}
