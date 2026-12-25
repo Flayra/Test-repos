@@ -383,20 +383,22 @@
 
   function mount() {
     const w = hung[seen], W = innerWidth, H = innerHeight, card = $('#card');
+    // Scroll padding does nothing here but hand over, in pixels, the sides the phone keeps for itself
+    const sides = getComputedStyle(viewing), L = parseFloat(sides.scrollPaddingLeft) || 0, R = parseFloat(sides.scrollPaddingRight) || 0;
     const beside = W >= 560 && W > H * 1.1, between = (lo, v, hi) => Math.round(Math.max(lo, Math.min(v, hi)));
     const fw = between(12, Math.min(W, H) * .03, 34);
     viewing.classList.toggle('beside', beside);
     if (beside) { // picture and plaque hang as a pair, the picture as tall as the wall allows
       const edge = 26, gap = between(22, W * .03, 48), pw = between(150, W * .16, 230);
-      base = fit(w.ar, W - pw - gap - edge * 2 - fw * 2, H - between(28, H * .06, 64) - fw * 2);
-      const left = (W - (base[0] + fw * 2 + gap + pw)) / 2;
+      base = fit(w.ar, W - L - R - pw - gap - edge * 2 - fw * 2, H - between(28, H * .06, 64) - fw * 2);
+      const pair = base[0] + fw * 2 + gap + pw, left = Math.max(L + edge, Math.min((W - pair) / 2, W - R - edge - pair)); // centred if it can be
       cx = left + fw + base[0] / 2; cy = H / 2;
       card.style.cssText = `left:${left + base[0] + fw * 2 + gap}px;width:${pw}px`;
     } else {
       card.style.cssText = '';
       const top = $('#viewing .controls').getBoundingClientRect().bottom + 4, room = card.offsetTop - 16 - top;
-      base = fit(w.ar, W * .94 - fw * 2, room - fw * 2);
-      cx = W / 2; cy = top + room / 2;
+      base = fit(w.ar, (W - L - R) * .94 - fw * 2, room - fw * 2);
+      cx = (W + L - R) / 2; cy = top + room / 2;
     }
     frame.style.setProperty('--fw', fw + 'px');
     frame.style.width = base[0] + 'px'; frame.style.height = base[1] + 'px';
@@ -468,7 +470,8 @@
     if (e.type === 'pointercancel') return;
     const dx = e.clientX - start.x;
     if (start.moved) { if (S === 1 && !start.pinch && Math.abs(dx) > 60) turn(dx < 0 ? 1 : -1); return; }
-    if (S > 1) zoom(1); else if (start.on) zoom(near1(), e.clientX, e.clientY); else viewing.close();
+    if (S > 1) zoom(1); else if (start.on) zoom(near1(), e.clientX, e.clientY);
+    else if (e.pointerType === 'mouse') viewing.close(); // a finger that misses an arrow shouldn't close the picture
   };
   stage.addEventListener('pointerup', release); stage.addEventListener('pointercancel', release);
   let settle;
