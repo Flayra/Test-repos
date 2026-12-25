@@ -5,7 +5,7 @@
 /* The edges a phone keeps for its camera, clock and battery */
 :root{--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
 /* A folding phone keeps them down its right side, open or closed. Leave room even if the browser doesn't say so. */
-@media(pointer:coarse) and (min-width:880px) and (max-width:1000px) and (min-height:460px) and (max-height:760px),(pointer:coarse) and (min-width:450px) and (max-width:480px) and (min-height:480px) and (max-height:700px){:root{--sr:max(env(safe-area-inset-right,0px),72px)}}
+@media(pointer:coarse) and (min-width:880px) and (max-width:1000px) and (min-height:645px) and (max-height:760px),(pointer:coarse) and (min-width:450px) and (max-width:480px) and (min-height:480px) and (max-height:700px){:root{--sr:max(env(safe-area-inset-right,0px),72px)}}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
 html,body{height:100%;overflow:hidden}
