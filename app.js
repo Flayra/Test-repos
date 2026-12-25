@@ -852,11 +852,32 @@
     if (viewing.open) { S = 1; mount(); place(); }
   });
 
+  /* ---------- keeping up to date ---------- */
+  // Opened from a Home Screen icon, the page can be woken for weeks without ever loading again. So whenever it's
+  // opened or come back to, see whether there's a newer one, and if so load it and return to the same spot.
+  const marks = html => (html.match(/[\w-]+\.(?:js|css)\?v=\w+/g) || []).sort().join();
+  const mine = marks([...document.querySelectorAll('script[src],link[rel=stylesheet]')].map(x => x.getAttribute('src') || x.getAttribute('href')).join(' '));
+  const busy = () => link.open || drag || arrange.open || (!entrance.hidden && nameBox.value) || (viewing.open && S > 1) || document.hidden;
+  async function update() {
+    if (!navigator.onLine || !mine) return;
+    try {
+      const r = await fetch(location.pathname, { cache: 'reload' }); // also renews the copy the browser keeps
+      const now = r.ok ? marks(await r.text()) : '';
+      if (!now || now === mine || sessionStorage.getItem('tried') === now || busy()) return;
+      sessionStorage.setItem('tried', now); // once for each new version, so it can never go round in circles
+      await writing;
+      location.reload();
+    } catch {}
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
+  addEventListener('pageshow', e => { if (e.persisted) update(); });
+
   // Enter pressed before this script had loaded: the browser put the name in the address instead.
   const early = new URLSearchParams(location.search).get('artist')?.trim();
   if (early) history.replaceState(null, '', location.pathname + '#' + encodeURIComponent(early));
   recall();
   enter();
+  update();
   // Someone may already be on the way out of the room, so ask the address, not the screen
   const browsing = () => location.hash === '#collections' && !collections.hidden && !link.open && !drag;
   readLoved();
