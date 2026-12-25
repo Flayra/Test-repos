@@ -362,55 +362,62 @@
   walk.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; look(); }); } });
 
   /* ---------- alone with one work ---------- */
-  // cx, cy: where the middle of the picture hangs. S, X, Y: how close you are, and how far you've drifted.
-  let seen = 0, base = [0, 0], cx = 0, cy = 0, S = 1, X = 0, Y = 0;
-  const place = () => {
-    const hold = (v, size, room, mid) => { // up close, the picture can't be dragged out of sight
-      const slack = Math.max(0, (size * S - room) / 2 + 60), home = room / 2 - mid;
-      return Math.max(home - slack, Math.min(home + slack, v));
-    };
-    X = S === 1 ? 0 : hold(X, base[0], innerWidth, cx); Y = S === 1 ? 0 : hold(Y, base[1], innerHeight, cy);
-    frame.style.transform = S === 1 ? '' : `translate(${X}px,${Y}px) scale(${S})`;
-    viewing.classList.toggle('zoomed', S > 1); frame.classList.toggle('close', S > 1);
+  // The whole picture hangs on the wall as large as it fits, never cropped. S is how close you are: `far` shows it
+  // whole, 1 is near enough that it fills the screen, and then dragging looks around. X, Y: how far it's moved.
+  // Tap for the label and marks, tap twice to come closer or step back, hold for the light, swipe for the next work.
+  let seen = 0, base = [0, 0], far = 1, aside = 0, S = 1, X = 0, Y = 0, back = true;
+  const reach = () => [Math.max(0, base[0] * S - innerWidth) / 2, Math.max(0, base[1] * S - innerHeight) / 2];
+  const place = (pull = 0) => { // pull: a finger dragging past the edge moves the picture a little, then lets it go
+    const [rx, ry] = reach(), out = far < 1 ? Math.max(0, Math.min(1, (1 - S) / (1 - far))) : 0;
+    X = rx ? Math.max(-rx, Math.min(rx, X)) : aside * out; Y = Math.max(-ry, Math.min(ry, Y));
+    frame.style.transform = `translate(${X + pull}px,${Y}px) scale(${S})`;
   };
-  const deepest = () => Math.max(3, Math.min(8, 2 * hung[seen].sizes.at(-1)[0] / base[0]));
+  const deepest = () => Math.max(2.5, Math.min(8, 2 * hung[seen].sizes.at(-1)[0] / base[0]));
   const zoom = (s, px = innerWidth / 2, py = innerHeight / 2) => {
-    s = Math.max(1, Math.min(deepest(), s)); if (s < 1.03) s = 1;
-    const ox = (px - cx - X) / S, oy = (py - cy - Y) / S;
-    X = px - cx - ox * s; Y = py - cy - oy * s; S = s; place();
+    s = Math.max(far, Math.min(deepest(), s));
+    const mx = px - innerWidth / 2, my = py - innerHeight / 2;
+    X = mx - (mx - X) / S * s; Y = my - (my - Y) / S * s; S = s; place();
   };
-  const near1 = () => Math.min(deepest(), Math.max(2, hung[seen].sizes.at(-1)[0] / base[0] / Math.min(2, devicePixelRatio)));
+  const stand = () => { // the usual place in front of a work: a little above the middle, where faces are
+    S = back ? far : 1; X = 0; Y = reach()[1] * .3; place();
+  };
 
   function mount() {
-    const w = hung[seen], W = innerWidth, H = innerHeight, card = $('#card');
+    const w = hung[seen], W = innerWidth, H = innerHeight;
     // Scroll padding does nothing here but hand over, in pixels, the sides the phone keeps for itself
     const sides = getComputedStyle(viewing), L = parseFloat(sides.scrollPaddingLeft) || 0, R = parseFloat(sides.scrollPaddingRight) || 0;
-    const beside = W >= 560 && W > H * 1.1, between = (lo, v, hi) => Math.round(Math.max(lo, Math.min(v, hi)));
-    const fw = between(12, Math.min(W, H) * .03, 34);
-    viewing.classList.toggle('beside', beside);
-    if (beside) { // picture and plaque hang as a pair, the picture as tall as the wall allows
-      const edge = 26, gap = between(22, W * .03, 48), pw = between(130, W * .14, 200);
-      base = fit(w.ar, W - L - R - pw - gap - edge * 2 - fw * 2, H - between(28, H * .06, 64) - fw * 2);
-      const pair = base[0] + fw * 2 + gap + pw, left = Math.max(L + edge, Math.min((W - pair) / 2, W - R - edge - pair)); // centred if it can be
-      cx = left + fw + base[0] / 2; cy = H / 2;
-      card.style.cssText = `left:${left + base[0] + fw * 2 + gap}px;width:${pw}px`;
-    } else {
-      card.style.cssText = '';
-      const top = $('#viewing .controls').getBoundingClientRect().bottom + 4, room = card.offsetTop - 16 - top;
-      base = fit(w.ar, (W - L - R) * .94 - fw * 2, room - fw * 2);
-      cx = (W + L - R) / 2; cy = top + room / 2;
-    }
+    const fill = Math.max(W / w.ar, H), edge = Math.max(6, Math.min(W, H) * .013), air = Math.max(8, Math.min(W, H) * .02);
+    base = [fill * w.ar, fill];
+    far = Math.min(1, fit(w.ar, W - L - R - 2 * (edge + air), H - 2 * (edge + air))[0] / base[0]);
+    aside = (L - R) / 2;
+    const fw = Math.round(edge / far); // whole pixels, or the picture sits a hair off
     frame.style.setProperty('--fw', fw + 'px');
     frame.style.width = base[0] + 'px'; frame.style.height = base[1] + 'px';
-    frame.style.left = cx - base[0] / 2 - fw + 'px'; frame.style.top = cy - base[1] / 2 - fw + 'px';
+    frame.style.left = W / 2 - base[0] / 2 - fw + 'px'; frame.style.top = H / 2 - base[1] / 2 - fw + 'px';
   }
 
-  const drawPlaque = w => $('#plaque').replaceChildren(...[['b', w.artist], ['em', w.title], ['span', w.date], ['span', w.medium]].filter(x => x[1]).map(([t, x]) => el(t, '', x)));
+  // The light: a soft lamp above the picture. Kept from visit to visit.
+  let lit; try { lit = localStorage.getItem('lamp') !== 'off'; } catch { lit = true; }
+  const setLamp = on => {
+    lit = on; viewing.classList.toggle('lit', on);
+    try { localStorage.setItem('lamp', on ? 'on' : 'off'); } catch {}
+  };
+  setLamp(lit);
+
+  // The label and marks come when called, and leave by themselves
+  let leaving;
+  const reveal = (on = true, ms = 4000) => {
+    clearTimeout(leaving); viewing.classList.toggle('shown', on);
+    if (on) leaving = setTimeout(() => reveal(false), ms);
+  };
+  $('#card').addEventListener('click', () => reveal());
+
+  const drawPlaque = w => $('#plaque').replaceChildren(...[['em', w.title], ['b', w.artist], ['span', w.date], ['span', w.medium]].filter(x => x[1]).map(([t, x]) => el(t, '', x)));
   function present(i) {
-    seen = i; S = 1; X = Y = 0;
+    seen = i;
     const w = hung[i];
     drawPlaque(w);
-    drawCover(); mount(); place();
+    drawCover(); mount(); stand();
     $('#prev').disabled = i === 0; $('#next').disabled = i === hung.length - 1;
     // Start with what the wall already loaded, then swap in the full-detail file.
     picture.alt = w.title;
@@ -423,55 +430,79 @@
     walk.scrollLeft = goal = spot(w); moving = false;
   }
 
-  function view(i) { if (i < 0) return; viewing.showModal(); present(i); stage.focus?.(); }
-  let turning;
+  function view(i) {
+    if (i < 0) return;
+    back = true;
+    // The gestures can't be seen, so the first few visits say what they are
+    let told = 9; try { told = +localStorage.getItem('told') || 0; localStorage.setItem('told', told + 1); } catch {}
+    $('#ways').hidden = told > 2;
+    viewing.showModal(); present(i); stage.focus?.(); reveal(true, told > 2 ? 3000 : 6000);
+  }
+  let turning = 0;
   function turn(d) {
     const to = seen + d;
     if (turning || to < 0 || to >= hung.length) return;
     frame.classList.add('away');
     turning = setTimeout(() => {
-      turning = 0; present(to);
-      (picture.decode?.() ?? Promise.resolve()).catch(() => {}).then(() => frame.classList.remove('away'));
+      turning = 0; frame.classList.add('held'); present(to); // no gliding from where the last one was left
+      (picture.decode?.() ?? Promise.resolve()).catch(() => {}).then(() => frame.classList.remove('away', 'held'));
     }, calm.matches ? 0 : 350);
   }
   viewing.addEventListener('close', () => {
-    clearTimeout(turning); turning = 0; frame.classList.remove('away'); picture.removeAttribute('src');
+    clearTimeout(turning); turning = 0; frame.classList.remove('away', 'held'); picture.removeAttribute('src'); reveal(false); letGo();
     hung[seen]?.node.firstChild.focus({ preventScroll: true }); stir();
   });
   $('#prev').onclick = () => turn(-1); $('#next').onclick = () => turn(1);
 
   const fingers = new Map();
-  let start = null, spread = 0;
+  let start = null, spread = 0, pull = 0, holding, tapped = 0, lastTap = null;
+  const letGo = () => { clearTimeout(holding); clearTimeout(tapped); tapped = 0; fingers.clear(); pull = 0; };
+  const step = () => { back = S > far * 1.02; stand(); }; // in close, or back to see it whole
+  stage.addEventListener('contextmenu', e => e.preventDefault());
   stage.addEventListener('pointerdown', e => {
     if (e.button) return;
-    if (!fingers.size) start = { x: e.clientX, y: e.clientY, on: frame.contains(e.target), moved: false };
+    if (!fingers.size) { start = { x: e.clientX, y: e.clientY, moved: false }; pull = 0; }
     fingers.set(e.pointerId, e); stage.setPointerCapture(e.pointerId);
     spread = 0;
+    clearTimeout(holding);
+    if (fingers.size === 1) holding = setTimeout(() => { if (fingers.size === 1 && !start.moved) { start.held = true; setLamp(!lit); } }, 500);
   });
   stage.addEventListener('pointermove', e => {
     const was = fingers.get(e.pointerId);
-    if (!was) return;
+    if (!was) { if (e.pointerType === 'mouse') reveal(); return; }
     fingers.set(e.pointerId, e);
-    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) start.moved = true;
-    if (!start.moved && fingers.size < 2) return;
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) start.moved = true;
+    if (start.held || (!start.moved && fingers.size < 2)) return;
+    clearTimeout(holding);
     frame.classList.add('held');
     if (fingers.size === 2) {
-      start.moved = start.pinch = true;
+      start.moved = start.pinch = true; pull = 0;
       const [a, b] = [...fingers.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
       if (spread) zoom(S * d / spread, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
       spread = d;
-    } else if (S > 1) { X += e.clientX - was.clientX; Y += e.clientY - was.clientY; place(); }
+    } else {
+      const [rx] = reach(), dx = e.clientX - was.clientX, inside = Math.max(-rx, Math.min(rx, X + (rx ? dx : 0)));
+      // Whatever the picture can't move is pulling towards the next work
+      pull += dx - (rx ? inside - X : 0);
+      X = inside; Y += e.clientY - was.clientY; place(pull * .4);
+    }
   });
   const release = e => {
     if (!fingers.delete(e.pointerId)) return;
-    spread = 0;
+    spread = 0; clearTimeout(holding);
     if (fingers.size) return;
     frame.classList.remove('held');
-    if (e.type === 'pointercancel') return;
-    const dx = e.clientX - start.x;
-    if (start.moved) { if (S === 1 && !start.pinch && Math.abs(dx) > 60) turn(dx < 0 ? 1 : -1); return; }
-    if (S > 1) zoom(1); else if (start.on) zoom(near1(), e.clientX, e.clientY);
-    else if (e.pointerType === 'mouse') viewing.close(); // a finger that misses an arrow shouldn't close the picture
+    const pulled = pull; pull = 0;
+    if (start.pinch) back = S < 1 && S < (1 + far) / 2;
+    if (start.moved || start.held || e.type === 'pointercancel') {
+      place();
+      if (e.type !== 'pointercancel' && !start.held && !start.pinch && Math.abs(pulled) > 60 && Math.abs(pulled) > Math.abs(e.clientY - start.y)) turn(pulled < 0 ? 1 : -1);
+      return;
+    }
+    if (tapped && lastTap && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) { clearTimeout(tapped); tapped = 0; return step(); }
+    clearTimeout(tapped); lastTap = { x: e.clientX, y: e.clientY };
+    const on = e.pointerType === 'mouse' || !viewing.classList.contains('shown');
+    tapped = setTimeout(() => { tapped = 0; if (viewing.open) reveal(on); }, 260); // could be the first of two
   };
   stage.addEventListener('pointerup', release); stage.addEventListener('pointercancel', release);
   let settle;
@@ -531,7 +562,7 @@
     // The same goes for what each work is made of.
     if (await Sources.addMediums([...hung, ...storage]).catch(e => { console.warn(e); }) && mine === visit && saved) {
       keep();
-      if (viewing.open && hung[seen]) { drawPlaque(hung[seen]); mount(); place(); }
+      if (viewing.open && hung[seen]) drawPlaque(hung[seen]);
     }
   }
 
@@ -831,7 +862,7 @@
   addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey || !entrance.hidden || arrange.open) return;
     const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-    if (e.key === 'l') act.lights();
+    if (e.key === 'l') { if (viewing.open) setLamp(!lit); else act.lights(); }
     else if (e.key === 'f') act.full();
     else if (e.key === 'h' && viewing.open) heart(hung[seen]);
     else if (walk.hidden) return;
@@ -849,7 +880,7 @@
     const keep = viewing.open ? seen : here;
     size();
     if (keep >= 0) { moving = false; walk.scrollLeft = goal = spot(hung[keep]); }
-    if (viewing.open) { S = 1; mount(); place(); }
+    if (viewing.open) { mount(); stand(); }
   });
 
   /* ---------- keeping up to date ---------- */
@@ -857,7 +888,7 @@
   // opened or come back to, see whether there's a newer one, and if so load it and return to the same spot.
   const marks = html => (html.match(/[\w-]+\.(?:js|css)\?v=\w+/g) || []).sort().join();
   const mine = marks([...document.querySelectorAll('script[src],link[rel=stylesheet]')].map(x => x.getAttribute('src') || x.getAttribute('href')).join(' '));
-  const busy = () => link.open || drag || arrange.open || (!entrance.hidden && nameBox.value) || (viewing.open && S > 1) || document.hidden;
+  const busy = () => link.open || drag || arrange.open || (!entrance.hidden && nameBox.value) || (viewing.open && S > far * 1.02) || document.hidden;
   async function update() {
     if (!navigator.onLine || !mine) return;
     try {

@@ -35,3 +35,6 @@ sync.js                 copying them to GitHub
 app.js                  the walk, the framed view, arranging
 stamp.sh                run before committing a changed script or style, so browsers
                         never mix old and new files
+
+In front of one picture: tap for its label and marks, tap twice to come closer or step back, swipe for the next,
+hold to turn the lamp on or off (L on a keyboard). The lamp stays as you leave it.

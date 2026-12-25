@@ -8,7 +8,7 @@
 <meta name="description" content="Type an artist's name and walk through a gallery devoted to them.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400..600;1,400..600&display=swap">
-<link rel="stylesheet" href="style.css?v=f81b1d7573">
+<link rel="stylesheet" href="style.css?v=a13784b5da">
 </head>
 <body>
 <main id="entrance">
@@ -50,10 +50,10 @@
 
 <dialog id="viewing" aria-label="Framed work">
   <div id="stage" tabindex="-1" autofocus><div id="frame"><img id="picture" alt="" draggable="false"></div></div>
-  <aside id="card"><div id="plaque"></div><p><button data-do="heart" class="icon heart" data-icon="heart"></button><button data-do="cover" class="icon face" data-icon="face"></button></p></aside>
+  <div id="lamp" aria-hidden="true"></div>
+  <aside id="card"><div><div id="plaque"></div><p id="ways">Swipe for the next. Tap twice to come closer. Hold for the light.</p></div><nav><button data-do="heart" class="icon heart" data-icon="heart"></button><button data-do="cover" class="icon face" data-icon="face"></button><button data-do="back" class="icon" data-icon="back" aria-label="Step back" title="Step back"></button></nav></aside>
   <button id="prev" class="step" aria-label="Previous work"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4M10 6l-6 6 6 6"/></svg></button>
   <button id="next" class="step" aria-label="Next work"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></button>
-  <nav class="controls"><button data-do="back" class="icon" data-icon="back" aria-label="Step back" title="Step back"></button></nav>
 </dialog>
 
 <dialog id="arrange" aria-labelledby="show-name">
@@ -71,6 +71,6 @@
 <script src="sources.js?v=67d93aa410"></script>
 <script src="store.js?v=2c3fd10054"></script>
 <script src="sync.js?v=339bbaebae"></script>
-<script src="app.js?v=2a5d5166ee"></script>
+<script src="app.js?v=e051f584fb"></script>
 </body>
 </html>

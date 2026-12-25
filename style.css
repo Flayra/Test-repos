@@ -68,51 +68,48 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #viewing{scroll-padding:0 var(--sr) 0 var(--sl);position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;border:0;padding:0;overflow:hidden;color:var(--ink);background:var(--wall);transition:background-color 1.2s}
 #viewing[open]{animation:arrive .7s ease both}
 #viewing::backdrop{background:var(--wall)}
-#stage{position:absolute;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;
+#stage{position:absolute;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
   background:radial-gradient(75vw 75vh at 50% 45%,var(--pool),transparent)}
-#frame{position:absolute;box-sizing:content-box;border:var(--fw) solid;border-color:var(--f1) var(--f4) var(--f3) var(--f2);cursor:zoom-in;
+#frame{position:absolute;box-sizing:content-box;border:var(--fw) solid;border-color:var(--f1) var(--f4) var(--f3) var(--f2);cursor:inherit;
   box-shadow:inset 0 0 0 1px var(--lip),0 0 0 1px var(--lip),0 3px 5px var(--cast),0 calc(var(--fw)*1.6) calc(var(--fw)*2.6) calc(var(--fw)*-.4) var(--cast);transition:transform .7s cubic-bezier(.2,.7,.2,1),opacity .35s}
 #frame::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 calc(var(--fw)*.16) calc(var(--fw)*.3) rgba(0,0,0,.5),inset 0 0 0 calc(var(--fw)*.07) var(--lip)}
 #frame.held{transition:none;cursor:grabbing}
-#frame.close{cursor:grab}
 #frame.away{opacity:0}
-#picture{display:block;width:100%;height:100%;background:var(--lip)}
-/* The plaque: small lettering straight on the wall, so the picture is what you see */
-#card{position:absolute;left:calc(50% + (var(--sl) - var(--sr))/2);bottom:max(6px,var(--sb));transform:translateX(-50%);width:max-content;max-width:min(300px,calc(100vw - 130px - var(--sl) - var(--sr)));transition:opacity .5s;pointer-events:none}
-#card p{display:flex;justify-content:center;color:var(--soft)}
-#card button{width:44px;height:44px;pointer-events:auto}
-#card button:hover{color:var(--ink)}
-#plaque{display:flex;flex-wrap:wrap;justify-content:center;gap:1px 0;color:var(--soft);font-size:13px;line-height:1.45;text-align:center;overflow-wrap:anywhere}
-#plaque>*{max-width:100%;font-weight:400;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;-webkit-line-clamp:2}
-#plaque em{order:-1;flex:0 0 100%;color:var(--ink);opacity:.85;-webkit-line-clamp:2}
-#viewing:not(.beside) #plaque :is(b,span):not(:last-child)::after{content:",\00a0"}
-.beside #plaque{display:grid;justify-content:start;gap:2px;text-align:left}.beside #plaque em{order:0;-webkit-line-clamp:6}.beside #plaque span{-webkit-line-clamp:3}
-.beside #card{bottom:auto;top:50%;transform:translateY(-50%);max-width:none}
-.beside #card p{justify-content:flex-start;margin:4px 0 0 -11px}
-.zoomed #card{opacity:0}.zoomed #card button{pointer-events:none}
-.beside #prev{left:auto;right:calc(66px + var(--sr))}
+#picture{pointer-events:none;-webkit-touch-callout:none;display:block;width:100%;height:100%;background:var(--lip)}
+/* The lamp: warm light falling from above, and dusk at the edges */
+#lamp,#lamp::before{position:absolute;inset:0;pointer-events:none}
+#lamp{opacity:0;transition:opacity 1.4s ease;background:radial-gradient(95% 82% at 50% 36%,transparent 42%,rgba(14,8,3,.34) 74%,rgba(8,4,1,.72))}
+#lamp::before{content:"";mix-blend-mode:soft-light;background:radial-gradient(62% 58% at 50% 32%,rgba(255,232,190,.6),transparent)}
+.lit #lamp{opacity:1}
+#stage::before{content:"";position:absolute;inset:0;opacity:0;transition:opacity 1.4s ease;background:radial-gradient(75% 70% at 50% 38%,#5d564d,#2c2926 70%,#1a1817)}
+[data-room=light] #stage::before{background:radial-gradient(75% 70% at 50% 38%,#fffaf0,#ece5d9 75%,#ddd4c6)}
+.lit #stage::before{opacity:1}
+/* The label: called by a tap, gone again in a moment */
+#card{position:absolute;inset:auto 0 0;display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:110px calc(14px + var(--sr)) max(18px,var(--sb)) calc(26px + var(--sl));background:linear-gradient(transparent,rgba(0,0,0,.5) 45%,rgba(0,0,0,.84));color:#cfcac3;opacity:0;transition:opacity .6s;pointer-events:none}
+.shown #card,#viewing:has(.step:focus-visible,#card :focus-visible) #card{opacity:1}
+#card nav{display:flex;flex:none}
+#card button{width:48px;height:48px}
+.shown #card button,#card button:focus-visible{pointer-events:auto}
+#card button:hover,#card .face[aria-pressed=true]{color:#fff}
+#plaque{font-size:14px;line-height:1.45;overflow-wrap:anywhere;padding-bottom:11px;max-width:30em}
+#plaque em{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;color:#f6f3ee;font-size:16px}
+#plaque b{font-weight:400}#plaque b:not(:last-child)::after{content:", "}
+#plaque span+span{display:block}
+#ways{font-size:13px;margin:-3px 0 11px;opacity:.75}
 
 .controls{position:fixed;top:max(14px,var(--st));right:calc(16px + var(--sr));display:flex;align-items:center;gap:4px;font-size:15px;color:var(--soft);transition:opacity .6s}
-.controls button,.step{min-height:44px;min-width:44px}
+.controls button{min-height:44px;min-width:44px}
 .controls button:not(.icon){padding:0 10px}
-.controls button:hover,.step:hover{color:var(--ink)}
-.step{position:absolute;bottom:max(2vh,var(--sb));font-size:22px;color:var(--soft);transition:opacity .6s}
-#prev{left:calc(18px + var(--sl))}#next{right:calc(18px + var(--sr))}
+.controls button:hover{color:var(--ink)}
+.step{position:absolute;top:50%;translate:0 -50%;display:grid;place-items:center;width:64px;height:120px;color:#fff;filter:drop-shadow(0 0 6px #000);opacity:0;pointer-events:none;transition:opacity .6s}
+#prev{left:calc(8px + var(--sl))}#next{right:calc(8px + var(--sr))}
 .step svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.step{display:grid;place-items:center}
-.step:disabled{opacity:.2!important;cursor:default}.still:not(.by-hand) .step:disabled,.zoomed .step:disabled{opacity:0!important}
-.step:active:enabled{color:var(--ink)}
-@media(pointer:coarse){ /* fingers get a big target, right to the corner of the wall */
-  .step{width:72px;height:72px;bottom:var(--sb)}.step svg{width:34px;height:34px}
-  #prev{left:calc(4px + var(--sl))}#next{right:calc(4px + var(--sr))}.beside #prev{right:calc(80px + var(--sr))}
-  #card{max-width:min(300px,calc(100vw - 168px - var(--sl) - var(--sr)))}
-}
+@media(hover:hover){.shown .step:enabled{opacity:.8;pointer-events:auto}}
+.step:focus-visible{opacity:1}
 .still .controls:not(:has(:focus-visible)),.still.by-hand .controls{opacity:0;pointer-events:none}
-.still .step:not(:focus-visible){opacity:0}
 .by-hand :focus-visible:not(input){outline:none}
-@media(pointer:coarse){.still #viewing:not(.zoomed) :is(.controls,.step){opacity:1;pointer-events:auto}}
 .unseen{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-.still #viewing,.still #stage,.still #frame{cursor:none}
+#viewing:not(.shown) #stage{cursor:none}
 
 
 @media(max-width:700px),(orientation:portrait){
@@ -179,7 +176,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #store{margin-top:20px}
 @media(max-width:700px){.card{--h:112px}#store .card{--h:80px}[data-do=full]{display:none}#wall{gap:20px 14px}}
 #stage{outline:0}
-.zoomed .controls:not(:focus-within),.zoomed .step:not(:focus-visible){opacity:0;pointer-events:none}
 
 #where{flex-basis:100%;margin-bottom:6px}
 #link{margin:auto;width:min(560px,92vw);max-height:92vh;overflow-y:auto;border:0;padding:clamp(24px,4vw,40px);background:var(--pool);color:var(--ink);box-shadow:0 0 0 1px var(--skirt),0 30px 80px -10px var(--cast)}
