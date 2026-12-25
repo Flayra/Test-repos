@@ -31,7 +31,7 @@
     full: () => (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen?.())?.catch(() => {}),
     leave: () => { location.hash = saved ? 'collections' : ''; }, // out of a saved show, back among the others
     collections: () => { location.hash = 'collections'; },
-    back: () => viewing.close(),
+    back: () => walkAway(),
     save: () => keep(),
     arrange: () => openArrange(),
     cover: () => { setCover(hung[seen]); keep(); },
@@ -217,7 +217,7 @@
   }
 
   /* ---------- the walk ---------- */
-  const label = (box, w) => box.replaceChildren(el('b', '', w.title), el('span', '', [w.artist, w.date].filter(Boolean).join(', ')));
+  const label = (box, w) => box.replaceChildren(el('b', '', w.title), el('span', '', [w.artist, w.date].filter(Boolean).join(', ')), ...(w.medium ? [el('span', '', w.medium)] : []));
   const fit = (ar, W, H) => { const h = Math.min(H, W / ar); return [h * ar, h]; };
   const narrow = () => innerWidth <= 700 || innerHeight > innerWidth;
   const srcset = w => w.sizes.map(([s, u]) => `${u.replace(/,/g, '%2C').replace(/ /g, '%20')} ${s}w`).join(', ');
@@ -244,9 +244,14 @@
 
   const byYear = (a, b) => (a.year ?? 9999) - (b.year ?? 9999);
 
+  // The sides the phone keeps for its camera and clock, in pixels
+  const sides = () => { const c = getComputedStyle(viewing); return [parseFloat(c.scrollPaddingLeft) || 0, parseFloat(c.scrollPaddingRight) || 0]; };
   function size() {
+    const [L, R] = sides(), fw = Math.round(Math.max(6, Math.min(innerWidth, innerHeight) * .013));
+    walk.style.setProperty('--fw', fw + 'px');
     for (const w of hung) {
-      const [x, y] = narrow() ? fit(w.ar, innerWidth * .86, innerHeight * .6) : fit(w.ar, innerWidth * .68, Math.min(innerHeight * .74, innerHeight * .91 - 116)); // clear of the controls
+      const [x, y] = narrow() ? fit(w.ar, (innerWidth - L - R) * .92 - 2 * fw, innerHeight * .62 - 2 * fw)
+        : fit(w.ar, innerWidth * .68 - 2 * fw, Math.min(innerHeight * .74, innerHeight * .91 - 116) - 2 * fw); // clear of the controls
       w.node.firstChild.style.cssText = `width:${x}px;height:${y}px`;
       w.node.querySelector('img').sizes = Math.round(x) + 'px';
     }
@@ -338,22 +343,59 @@
     goal = Math.max(0, Math.min(limit(), x));
     if (!moving) { at = walk.scrollLeft; moving = true; requestAnimationFrame(stride); }
   };
-  const spot = w => w.node.offsetLeft + w.node.offsetWidth / 2 - innerWidth / 2;
+  const spot = w => { // on a narrow screen the picture itself is centred; on a wide one, the picture with its label
+    const [L, R] = sides(), x = narrow() ? w.node.firstChild : w.node;
+    return Math.max(0, Math.min(limit(), x.offsetLeft + x.offsetWidth / 2 - (innerWidth + L - R) / 2));
+  };
   const goTo = i => moveTo(i < 0 ? 0 : i >= hung.length ? limit() : spot(hung[i]));
 
+  // Walking goes from picture to picture, never to somewhere between: one swipe, one push of the wheel, one key
+  const stops = () => [0, ...hung.map(spot), limit()];
+  function walkOn(d) {
+    const ref = moving ? goal : walk.scrollLeft;
+    moveTo(d > 0 ? stops().find(x => x > ref + 4) ?? limit() : stops().findLast(x => x < ref - 4) ?? 0);
+  }
+  $('#to-left').onclick = () => walkOn(-1); $('#to-right').onclick = () => walkOn(1);
+
+  let swipe = null, swiped = false;
+  walk.addEventListener('pointerdown', e => {
+    swiped = false;
+    swipe = e.button || !e.isPrimary ? null : { x: e.clientX, y: e.clientY };
+  });
+  addEventListener('pointermove', e => {
+    if (!swipe || !e.isPrimary) return;
+    const dx = e.clientX - swipe.x;
+    if (Math.hypot(dx, e.clientY - swipe.y) > 12) swiped = true;
+    if (Math.abs(dx) < 28 || Math.abs(dx) < Math.abs(e.clientY - swipe.y)) return;
+    swipe = null; walkOn(dx < 0 ? 1 : -1);
+  });
+  ['pointerup', 'pointercancel'].forEach(t => addEventListener(t, () => { swipe = null; }));
+  walk.addEventListener('click', e => { if (swiped) { swiped = false; e.stopPropagation(); e.preventDefault(); } }, true); // a swipe isn't a tap
+
+  let pushed = 0, lastPush = 0, sum = 0, strength = 0;
   walk.addEventListener('wheel', e => {
     if (e.ctrlKey) return;
-    e.preventDefault();
     const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-    moveTo((moving ? goal : walk.scrollLeft) + d * (e.deltaMode ? 40 : 1.2));
+    if (!e.deltaX && e.target.closest('.about')?.scrollHeight > e.target.closest('.about')?.clientHeight) return; // reading
+    e.preventDefault();
+    const now = e.timeStamp, quiet = now - lastPush > 140, size = Math.abs(d);
+    // A trackpad keeps coasting after the fingers leave, so wait for it to rest, or for a clearly new push
+    if (quiet) sum = 0;
+    const fresh = quiet || now - pushed > 1200 || (now - pushed > 450 && size > strength * 1.6 + 8);
+    lastPush = now; strength = size;
+    if (now - pushed < 300 || (pushed && !fresh && sum === Infinity)) return;
+    if (sum === Infinity) sum = 0;
+    sum += e.deltaMode ? d * 40 : d;
+    if (Math.abs(sum) < 24) return;
+    walkOn(Math.sign(sum)); pushed = now; sum = Infinity;
   }, { passive: false });
-  walk.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') moving = false; });
 
   function look() { // the work you're standing in front of is the one that's lit
     const mid = walk.scrollLeft + innerWidth / 2;
     let best = -1, d = innerWidth * .6;
     hung.forEach((w, i) => { const x = Math.abs(w.node.offsetLeft + w.node.offsetWidth / 2 - mid); if (x < d) { d = x; best = i; } });
     if (walk.scrollLeft > limit() - 40) stir();
+    $('#to-left').disabled = walk.scrollLeft < 4; $('#to-right').disabled = walk.scrollLeft > limit() - 4;
     if (best === here) return;
     here = best;
     hung.forEach((w, i) => w.node.classList.toggle('here', i === best));
@@ -362,9 +404,9 @@
   walk.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; look(); }); } });
 
   /* ---------- alone with one work ---------- */
-  // The whole picture hangs on the wall as large as it fits, never cropped. S is how close you are: `far` shows it
-  // whole, 1 is near enough that it fills the screen, and then dragging looks around. X, Y: how far it's moved.
-  // Tap for the label and marks, tap twice to come closer or step back, hold for the light, swipe for the next work.
+  // Only the picture, as large as it fits, never cropped. S is how close you are: `far` shows it whole, and closer
+  // than that, dragging looks around. X, Y: how far it's moved from the middle.
+  // Tap for the marks, tap twice to come closer or step back, swipe for the next work, swipe down to walk away.
   let seen = 0, base = [0, 0], far = 1, aside = 0, S = 1, X = 0, Y = 0, back = true;
   const reach = () => [Math.max(0, base[0] * S - innerWidth) / 2, Math.max(0, base[1] * S - innerHeight) / 2];
   const place = (pull = 0) => { // pull: a finger dragging past the edge moves the picture a little, then lets it go
@@ -378,45 +420,47 @@
     const mx = px - innerWidth / 2, my = py - innerHeight / 2;
     X = mx - (mx - X) / S * s; Y = my - (my - Y) / S * s; S = s; place();
   };
-  const stand = () => { // the usual place in front of a work: a little above the middle, where faces are
-    S = back ? far : 1; X = 0; Y = reach()[1] * .3; place();
-  };
+  const near2 = () => Math.max(1, far * 1.6);
+  const stand = () => { S = back ? far : near2(); X = 0; Y = reach()[1] * .3; place(); };
 
   function mount() {
-    const w = hung[seen], W = innerWidth, H = innerHeight;
-    // Scroll padding does nothing here but hand over, in pixels, the sides the phone keeps for itself
-    const sides = getComputedStyle(viewing), L = parseFloat(sides.scrollPaddingLeft) || 0, R = parseFloat(sides.scrollPaddingRight) || 0;
-    const fill = Math.max(W / w.ar, H), edge = Math.max(6, Math.min(W, H) * .013), air = Math.max(8, Math.min(W, H) * .02);
+    const w = hung[seen], W = innerWidth, H = innerHeight, [L, R] = sides(), fill = Math.max(W / w.ar, H);
     base = [fill * w.ar, fill];
-    far = Math.min(1, fit(w.ar, W - L - R - 2 * (edge + air), H - 2 * (edge + air))[0] / base[0]);
-    aside = (L - R) / 2;
-    const fw = Math.round(edge / far); // whole pixels, or the picture sits a hair off
-    frame.style.setProperty('--fw', fw + 'px');
+    const whole = fit(w.ar, W - L - R, H)[0];
+    far = whole / base[0];
+    aside = Math.max(0, whole / 2 - (W / 2 - L)) - Math.max(0, whole / 2 - (W / 2 - R)); // only as far as it must
     frame.style.width = base[0] + 'px'; frame.style.height = base[1] + 'px';
-    frame.style.left = W / 2 - base[0] / 2 - fw + 'px'; frame.style.top = H / 2 - base[1] / 2 - fw + 'px';
+    frame.style.left = (W - base[0]) / 2 + 'px'; frame.style.top = (H - base[1]) / 2 + 'px';
   }
 
-  // The light: a soft lamp above the picture. Kept from visit to visit.
-  let lit; try { lit = localStorage.getItem('lamp') !== 'off'; } catch { lit = true; }
-  const setLamp = on => {
-    lit = on; viewing.classList.toggle('lit', on);
-    try { localStorage.setItem('lamp', on ? 'on' : 'off'); } catch {}
+  // Walking up: the picture comes out of its frame on the wall and grows until it's all you see. Walking away puts it back.
+  const PACE = 240;
+  const onWall = () => { // where it hangs, as a move of the big picture
+    const f = hung[seen].node.firstChild, q = f.getBoundingClientRect(), b = f.clientLeft;
+    frame.style.transform = `translate(${q.left + q.width / 2 - innerWidth / 2}px,${q.top + q.height / 2 - innerHeight / 2}px) scale(${(q.width - 2 * b) / base[0]})`;
   };
-  setLamp(lit);
+  const lift = w => { walk.querySelector('.lifted')?.classList.remove('lifted'); w?.node.classList.add('lifted'); };
+  let away = 0;
+  function walkAway() {
+    if (away || !viewing.open) return;
+    if (!hung[seen]) return viewing.close();
+    clearTimeout(turning); turning = 0; frame.classList.remove('away', 'held'); reveal(false);
+    lift(hung[seen]); onWall(); viewing.classList.add('leaving');
+    away = setTimeout(() => viewing.close(), calm.matches ? 0 : PACE);
+  }
+  viewing.addEventListener('cancel', e => { e.preventDefault(); walkAway(); });
 
-  // The label and marks come when called, and leave by themselves
+  // The marks come when called, and leave by themselves
   let leaving;
-  const reveal = (on = true, ms = 4000) => {
+  const reveal = (on = true, ms = 3000) => {
     clearTimeout(leaving); viewing.classList.toggle('shown', on);
     if (on) leaving = setTimeout(() => reveal(false), ms);
   };
   $('#card').addEventListener('click', () => reveal());
 
-  const drawPlaque = w => $('#plaque').replaceChildren(...[['em', w.title], ['b', w.artist], ['span', w.date], ['span', w.medium]].filter(x => x[1]).map(([t, x]) => el(t, '', x)));
   function present(i) {
     seen = i;
     const w = hung[i];
-    drawPlaque(w);
     drawCover(); mount(); stand();
     $('#prev').disabled = i === 0; $('#next').disabled = i === hung.length - 1;
     // Start with what the wall already loaded, then swap in the full-detail file.
@@ -431,12 +475,12 @@
   }
 
   function view(i) {
-    if (i < 0) return;
+    if (i < 0 || viewing.open) return;
     back = true;
-    // The gestures can't be seen, so the first few visits say what they are
-    let told = 9; try { told = +localStorage.getItem('told') || 0; localStorage.setItem('told', told + 1); } catch {}
-    $('#ways').hidden = told > 2;
-    viewing.showModal(); present(i); stage.focus?.(); reveal(true, told > 2 ? 3000 : 6000);
+    frame.classList.add('held');
+    viewing.showModal(); present(i); stage.focus?.(); reveal(true, 1800);
+    lift(hung[i]); onWall(); frame.getBoundingClientRect(); // begin where it hangs
+    frame.classList.remove('held'); stand();
   }
   let turning = 0;
   function turn(d) {
@@ -444,36 +488,34 @@
     if (turning || to < 0 || to >= hung.length) return;
     frame.classList.add('away');
     turning = setTimeout(() => {
-      turning = 0; frame.classList.add('held'); present(to); // no gliding from where the last one was left
+      turning = 0; frame.classList.add('held'); present(to); lift(hung[to]); // no gliding from where the last one was left
       (picture.decode?.() ?? Promise.resolve()).catch(() => {}).then(() => frame.classList.remove('away', 'held'));
-    }, calm.matches ? 0 : 350);
+    }, calm.matches ? 0 : 130);
   }
   viewing.addEventListener('close', () => {
+    clearTimeout(away); away = 0; viewing.classList.remove('leaving'); lift();
     clearTimeout(turning); turning = 0; frame.classList.remove('away', 'held'); picture.removeAttribute('src'); reveal(false); letGo();
     hung[seen]?.node.firstChild.focus({ preventScroll: true }); stir();
   });
   $('#prev').onclick = () => turn(-1); $('#next').onclick = () => turn(1);
 
   const fingers = new Map();
-  let start = null, spread = 0, pull = 0, holding, tapped = 0, lastTap = null;
-  const letGo = () => { clearTimeout(holding); clearTimeout(tapped); tapped = 0; fingers.clear(); pull = 0; };
-  const step = () => { back = S > far * 1.02; stand(); }; // in close, or back to see it whole
-  stage.addEventListener('contextmenu', e => e.preventDefault());
+  let start = null, spread = 0, pull = 0, tapped = 0, lastTap = null;
+  const letGo = () => { clearTimeout(tapped); tapped = 0; fingers.clear(); pull = 0; };
+  const whole = () => S <= far * 1.02;
+  const step = e => { back = !whole(); if (back) stand(); else zoom(near2(), e.clientX, e.clientY); }; // up to where you tapped, or back
   stage.addEventListener('pointerdown', e => {
     if (e.button) return;
     if (!fingers.size) { start = { x: e.clientX, y: e.clientY, moved: false }; pull = 0; }
     fingers.set(e.pointerId, e); stage.setPointerCapture(e.pointerId);
     spread = 0;
-    clearTimeout(holding);
-    if (fingers.size === 1) holding = setTimeout(() => { if (fingers.size === 1 && !start.moved) { start.held = true; setLamp(!lit); } }, 500);
   });
   stage.addEventListener('pointermove', e => {
     const was = fingers.get(e.pointerId);
     if (!was) { if (e.pointerType === 'mouse') reveal(); return; }
     fingers.set(e.pointerId, e);
     if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) start.moved = true;
-    if (start.held || (!start.moved && fingers.size < 2)) return;
-    clearTimeout(holding);
+    if (!start.moved && fingers.size < 2) return;
     frame.classList.add('held');
     if (fingers.size === 2) {
       start.moved = start.pinch = true; pull = 0;
@@ -489,17 +531,20 @@
   });
   const release = e => {
     if (!fingers.delete(e.pointerId)) return;
-    spread = 0; clearTimeout(holding);
+    spread = 0;
     if (fingers.size) return;
     frame.classList.remove('held');
     const pulled = pull; pull = 0;
-    if (start.pinch) back = S < 1 && S < (1 + far) / 2;
-    if (start.moved || start.held || e.type === 'pointercancel') {
+    if (start.pinch) back = whole();
+    if (start.moved || e.type === 'pointercancel') {
+      const down = e.clientY - start.y;
       place();
-      if (e.type !== 'pointercancel' && !start.held && !start.pinch && Math.abs(pulled) > 60 && Math.abs(pulled) > Math.abs(e.clientY - start.y)) turn(pulled < 0 ? 1 : -1);
+      if (e.type === 'pointercancel' || start.pinch) return;
+      if (Math.abs(pulled) > 40 && Math.abs(pulled) > Math.abs(down)) turn(pulled < 0 ? 1 : -1);
+      else if (whole() && down > 70 && down > Math.abs(e.clientX - start.x)) walkAway();
       return;
     }
-    if (tapped && lastTap && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) { clearTimeout(tapped); tapped = 0; return step(); }
+    if (tapped && lastTap && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) { clearTimeout(tapped); tapped = 0; return step(e); }
     clearTimeout(tapped); lastTap = { x: e.clientX, y: e.clientY };
     const on = e.pointerType === 'mouse' || !viewing.classList.contains('shown');
     tapped = setTimeout(() => { tapped = 0; if (viewing.open) reveal(on); }, 260); // could be the first of two
@@ -516,6 +561,7 @@
   const arrange = $('#arrange'), wall = $('#wall'), store = $('#store'), title = $('#show-name');
   function controls() {
     const inside = !walk.hidden;
+    $('#ways-on').hidden = !inside;
     $('#controls [data-do=leave]').hidden = !entrance.hidden;
     $('#controls [data-do=arrange]').hidden = !inside || !saved;
     $('#controls [data-do=save]').hidden = !inside || !!saved;
@@ -562,7 +608,7 @@
     // The same goes for what each work is made of.
     if (await Sources.addMediums([...hung, ...storage]).catch(e => { console.warn(e); }) && mine === visit && saved) {
       keep();
-      if (viewing.open && hung[seen]) drawPlaque(hung[seen]);
+      for (const w of hung) label(w.node.querySelector('.label'), w);
     }
   }
 
@@ -673,7 +719,7 @@
   // The cover: chosen, or the first picture on the wall if none is chosen or the chosen one is down
   const face = w => w.sizes[0][1];
   const coverOf = (show, works) => works.find(w => face(w) === show?.cover) || works[0];
-  function drawCover() { // the two marks under the plaque
+  function drawCover() { // the two marks up close
     $('#to-favorites').hidden = !loved.size;
     const w = hung[seen];
     if (!w) return;
@@ -862,16 +908,14 @@
   addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey || !entrance.hidden || arrange.open) return;
     const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-    if (e.key === 'l') { if (viewing.open) setLamp(!lit); else act.lights(); }
+    if (e.key === 'l') act.lights();
     else if (e.key === 'f') act.full();
     else if (e.key === 'h' && viewing.open) heart(hung[seen]);
     else if (walk.hidden) return;
     else if (viewing.open) {
       if (d) turn(d); else if (e.key === '+' || e.key === '=') zoom(S * 1.5); else if (e.key === '-') zoom(S / 1.5); else return;
     } else if (d) {
-      const ref = moving ? goal : walk.scrollLeft;
-      const spots = [0, ...hung.map(spot), limit()];
-      moveTo(d > 0 ? spots.find(x => x > ref + 4) ?? limit() : spots.findLast(x => x < ref - 4) ?? 0);
+      walkOn(d);
     } else if (e.key === 'Home') goTo(-1); else if (e.key === 'End') goTo(hung.length); else return;
     e.preventDefault();
   });

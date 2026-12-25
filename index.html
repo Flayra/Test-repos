@@ -8,7 +8,7 @@
 <meta name="description" content="Type an artist's name and walk through a gallery devoted to them.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400..600;1,400..600&display=swap">
-<link rel="stylesheet" href="style.css?v=a13784b5da">
+<link rel="stylesheet" href="style.css?v=e43891e567">
 </head>
 <body>
 <main id="entrance">
@@ -50,8 +50,7 @@
 
 <dialog id="viewing" aria-label="Framed work">
   <div id="stage" tabindex="-1" autofocus><div id="frame"><img id="picture" alt="" draggable="false"></div></div>
-  <div id="lamp" aria-hidden="true"></div>
-  <aside id="card"><div><div id="plaque"></div><p id="ways">Swipe for the next. Tap twice to come closer. Hold for the light.</p></div><nav><button data-do="heart" class="icon heart" data-icon="heart"></button><button data-do="cover" class="icon face" data-icon="face"></button><button data-do="back" class="icon" data-icon="back" aria-label="Step back" title="Step back"></button></nav></aside>
+  <nav id="card"><button data-do="heart" class="icon heart" data-icon="heart"></button><button data-do="cover" class="icon face" data-icon="face"></button><button data-do="back" class="icon" data-icon="back" aria-label="Step back" title="Step back"></button></nav>
   <button id="prev" class="step" aria-label="Previous work"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4M10 6l-6 6 6 6"/></svg></button>
   <button id="next" class="step" aria-label="Next work"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></button>
 </dialog>
@@ -67,10 +66,11 @@
   <section id="stored"><h2>Not on the wall</h2><p>Tap to hang</p><ol id="store"></ol></section>
 </dialog>
 
+<nav id="ways-on" aria-label="Walk" hidden><button id="to-left" aria-label="Previous work"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4M10 6l-6 6 6 6"/></svg></button><button id="to-right" aria-label="Next work"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></button></nav>
 <nav class="controls" id="controls"><button data-do="save">Save</button><button data-do="arrange">Arrange</button><button data-do="lights" class="icon" data-icon="lights"></button><button data-do="full" class="icon" data-icon="full" aria-label="Full screen" title="Full screen"></button><button data-do="leave" class="icon" data-icon="back" aria-label="Leave" title="Leave"></button></nav>
 <script src="sources.js?v=67d93aa410"></script>
 <script src="store.js?v=2c3fd10054"></script>
 <script src="sync.js?v=339bbaebae"></script>
-<script src="app.js?v=e051f584fb"></script>
+<script src="app.js?v=fbc5359637"></script>
 </body>
 </html>
