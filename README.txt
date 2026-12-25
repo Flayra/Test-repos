@@ -37,4 +37,4 @@ stamp.sh                run before committing a changed script or style, so brow
                         never mix old and new files
 
 In front of one picture there is only the picture. Tap for its marks, tap twice to come closer or step back, swipe
-for the next, swipe down to walk away.
+for the next, swipe down or tap the wall to walk away.

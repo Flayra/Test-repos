@@ -71,7 +71,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .end button:hover{color:var(--ink)}
 
 /* Alone with one work */
-#viewing{scroll-padding:0 var(--sr) 0 var(--sl);position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;border:0;padding:0;overflow:hidden;color:var(--ink);background:none}
+#viewing{scroll-padding:0 var(--sr) var(--sb) var(--sl);position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;border:0;padding:0;overflow:hidden;color:var(--ink);background:none}
 #viewing::backdrop{background:none}
 #viewing::before{content:"";position:absolute;inset:0;background:var(--wall);animation:arrive .2s ease-out both;transition:opacity .24s ease-in}
 .leaving::before{opacity:0;animation:none!important}
@@ -83,11 +83,17 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #frame img,.going img{pointer-events:none;-webkit-touch-callout:none;display:block;width:100%;height:100%;color:transparent}
 .lifted .hang img{visibility:hidden}
 /* The marks: called by a tap, gone again in a moment */
-#card{position:absolute;left:calc(50% + (var(--sl) - var(--sr))/2);bottom:max(22px,var(--sb));translate:-50% 0;display:flex;padding:0 8px;border-radius:30px;background:rgba(12,12,13,.62);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#d8d4cd;opacity:0;transition:opacity .3s;pointer-events:none}
-.shown #card,#card:has(:focus-visible){opacity:1}
-#card button{width:54px;height:52px}
-.shown #card button,#card button:focus-visible{pointer-events:auto}
-#card button:hover,#card .face[aria-pressed=true]{color:#fff}
+#card{position:absolute;left:0;top:0;display:flex;color:var(--soft);opacity:0;pointer-events:none;transition:opacity .3s,transform .24s cubic-bezier(.22,.8,.3,1)}
+#card.column{flex-direction:column}
+#card::before{content:"";position:absolute;inset:-10px} /* a near miss isn't a tap on the wall */
+#card button{position:relative;width:48px;height:48px}
+#viewing.shown:not(.near) #card,#card:has(:focus-visible){opacity:1;pointer-events:auto}
+#card .get svg{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.busy{animation:wait 1s ease-in-out infinite alternate}
+@keyframes wait{to{opacity:.25}}
+.unseen{position:absolute;top:calc(8px + var(--st));right:calc(8px + var(--sr));width:48px;height:48px}
+.unseen:not(:focus-visible){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#card button:hover,#card .face[aria-pressed=true]{color:var(--ink)}
 
 .controls{position:fixed;top:max(14px,var(--st));right:calc(16px + var(--sr));display:flex;align-items:center;gap:4px;font-size:15px;color:var(--soft);transition:opacity .6s}
 .controls button{min-height:44px;min-width:44px}
@@ -96,7 +102,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .step{position:absolute;top:50%;translate:0 -50%;display:grid;place-items:center;width:64px;height:120px;color:#fff;filter:drop-shadow(0 0 6px #000);opacity:0;pointer-events:none;transition:opacity .6s}
 #prev{left:calc(8px + var(--sl))}#next{right:calc(8px + var(--sr))}
 .step svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-@media(hover:hover){.shown .step:enabled{opacity:.8;pointer-events:auto}}
+@media(hover:hover){.shown .step{pointer-events:auto}.shown .step:enabled{opacity:.8}}
 .step:focus-visible{opacity:1}
 .still .controls:not(:has(:focus-visible)),.still.by-hand .controls{opacity:0;pointer-events:none}
 .by-hand :focus-visible:not(input){outline:none}

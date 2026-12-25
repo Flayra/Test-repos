@@ -8,7 +8,7 @@
 <meta name="description" content="Type an artist's name and walk through a gallery devoted to them.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400..600;1,400..600&display=swap">
-<link rel="stylesheet" href="style.css?v=7b61281339">
+<link rel="stylesheet" href="style.css?v=c890ae6d56">
 </head>
 <body>
 <main id="entrance">
@@ -50,7 +50,8 @@
 
 <dialog id="viewing" aria-label="Framed work">
   <div id="stage" tabindex="-1" autofocus><div id="frame"><img id="picture" alt="" draggable="false"></div></div>
-  <nav id="card"><button data-do="heart" class="icon heart" data-icon="heart"></button><button data-do="cover" class="icon face" data-icon="face"></button><button data-do="back" class="icon" data-icon="back" aria-label="Step back" title="Step back"></button></nav>
+  <nav id="card"><button data-do="heart" class="icon heart" data-icon="heart"></button><button data-do="get" class="icon get" data-icon="get" aria-label="Download" title="Download"></button><button data-do="cover" class="icon face" data-icon="face"></button></nav>
+  <button data-do="back" class="icon unseen" data-icon="back" aria-label="Step back"></button>
   <button id="prev" class="step" aria-label="Previous work"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4M10 6l-6 6 6 6"/></svg></button>
   <button id="next" class="step" aria-label="Next work"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></button>
 </dialog>
@@ -71,6 +72,6 @@
 <script src="sources.js?v=67d93aa410"></script>
 <script src="store.js?v=2c3fd10054"></script>
 <script src="sync.js?v=339bbaebae"></script>
-<script src="app.js?v=e1adfb6426"></script>
+<script src="app.js?v=ff64350a74"></script>
 </body>
 </html>

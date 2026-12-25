@@ -12,6 +12,7 @@
     lights: '<circle cx="12" cy="12" r="8"/><path class="fill" d="M12 4a8 8 0 0 1 0 16Z"/>',
     full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
     back: '<path d="M5 5l14 14M19 5 5 19"/>',
+    get: '<path d="M12 4v11.5M7 11l5 5 5-5M4.5 20h15"/>',
   }).map(([k, p]) => [k, `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`])));
   document.querySelectorAll('[data-icon]').forEach(b => (b.innerHTML = icons[b.dataset.icon]));
   const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text || '' });
@@ -37,6 +38,7 @@
     arrange: () => openArrange(),
     cover: () => { setCover(hung[seen]); keep(); },
     heart: () => heart(hung[seen]),
+    get: () => download(hung[seen]),
   };
   if (!root.requestFullscreen) document.querySelectorAll('[data-do=full]').forEach(b => b.remove());
   document.addEventListener('click', e => act[e.target.closest('[data-do]')?.dataset.do]?.());
@@ -407,18 +409,31 @@
   /* ---------- alone with one work ---------- */
   // Only the picture, as large as it fits, never cropped. S is how close you are: `far` shows it whole, closer
   // than that, dragging looks around, and further back leaves more wall around it. X, Y: how far it's moved from the middle.
-  // Tap for the marks, tap twice to come closer or step back, swipe for the next work, swipe down to walk away.
+  // Tap for the marks, tap twice to come closer or step back, swipe for the next work, swipe down or tap the wall to walk away.
   let seen = 0, base = [0, 0], far = 1, S = 1, X = 0, Y = 0, back = true;
   let further = 1; // stepped back from the whole picture, by pinching: 1 is as large as fits, down to HALL
-  const GAP = 12, HALL = .5; // a slim strip of wall above and below
+  const GAP = 12, HALL = .5, MARK = 48; // a slim strip of wall above and below; how big one mark is
+  let under = false; // the marks hang to the right of the picture, or under it when that leaves the picture much larger
+  const foot = () => MARK + 8 + (parseFloat(getComputedStyle(viewing).scrollPaddingBottom) || 0);
   const reach = () => [Math.max(0, base[0] * S - innerWidth) / 2, Math.max(0, base[1] * S - innerHeight) / 2];
   const aside = () => { // only as far as it must, to keep clear of the phone's camera and clock
     const [L, R] = sides(), half = base[0] * Math.min(S, far) / 2, W = innerWidth / 2;
     return Math.max(0, half - (W - L)) - Math.max(0, half - (W - R));
   };
+  const rise = () => under ? Math.max(0, base[1] * Math.min(S, far) / 2 - (innerHeight / 2 - foot())) : 0;
+  function dock(pull) { // the marks stay beside the picture, never on it
+    const card = $('#card'), n = [...card.children].filter(b => !b.hidden).length * MARK;
+    const right = innerWidth / 2 + X + pull + base[0] * S / 2, bottom = innerHeight / 2 + Y + base[1] * S / 2;
+    const row = under || innerWidth - right >= n + 24;
+    card.classList.toggle('column', !row);
+    const x = under ? innerWidth / 2 + X + pull - n / 2 : right + (row ? 12 : 4), y = under ? bottom + 4 : bottom - (row ? MARK : n);
+    card.style.transform = `translate(${x}px,${Math.max(GAP, y)}px)`;
+    viewing.classList.toggle('near', S > far * 1.02);
+  }
   const place = (pull = 0) => { // pull: a finger dragging past the edge moves the picture a little, then lets it go
     const [rx, ry] = reach(), out = far < 1 ? Math.max(0, Math.min(1, (1 - S) / (1 - far))) : 0;
-    X = rx ? Math.max(-rx, Math.min(rx, X)) : aside() * out; Y = Math.max(-ry, Math.min(ry, Y));
+    X = rx ? Math.max(-rx, Math.min(rx, X)) : aside() * out; const up = rise() * out;
+    Y = Math.max(-ry - up, Math.min(ry ? ry : -up, Y)); dock(pull);
     frame.style.transform = `translate(${X + pull}px,${Y}px) scale(${S})`;
     frame.style.opacity = pull && hung[seen + (pull < 0 ? 1 : -1)] ? Math.max(.25, 1 - Math.abs(pull) / innerWidth * 1.3) : '';
   };
@@ -434,7 +449,9 @@
   function mount() {
     const w = hung[seen], W = innerWidth, H = innerHeight, [L, R] = sides(), fill = Math.max(W / w.ar, H);
     base = [fill * w.ar, fill];
-    const whole = fit(w.ar, W - L - R, H - 2 * GAP)[0];
+    const beside = fit(w.ar, W - L - R - (R >= MARK + 8 ? 0 : 2 * (MARK + 8)), H - 2 * GAP)[0], over = fit(w.ar, W - L - R, H - GAP - foot())[0];
+    under = over > beside * 1.1 || (R < MARK + 8 && beside / w.ar < 410); // beside a very low picture they'd meet the arrow
+    const whole = under ? over : beside;
     far = whole / base[0];
     frame.style.width = base[0] + 'px'; frame.style.height = base[1] + 'px';
     frame.style.left = (W - base[0]) / 2 + 'px'; frame.style.top = (H - base[1]) / 2 + 'px';
@@ -570,6 +587,8 @@
       return;
     }
     if (tapped && lastTap && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) { clearTimeout(tapped); tapped = 0; return step(e); }
+    const q = frame.getBoundingClientRect(); // a tap on the bare wall walks away
+    if (e.clientX < q.left || e.clientX > q.right || e.clientY < q.top || e.clientY > q.bottom) return walkAway();
     clearTimeout(tapped); lastTap = { x: e.clientX, y: e.clientY };
     const on = e.pointerType === 'mouse' || !viewing.classList.contains('shown');
     tapped = setTimeout(() => { tapped = 0; if (viewing.open) reveal(on); }, 260); // could be the first of two
@@ -581,6 +600,29 @@
     frame.classList.add('held'); clearTimeout(settle); settle = setTimeout(() => frame.classList.remove('held'), 150);
     zoom(S * Math.exp(-e.deltaY * (e.deltaMode ? .05 : .002)), e.clientX, e.clientY);
   }, { passive: false });
+
+  // The largest file there is. A phone offers its own sheet, where a picture can go to Photos; a computer just saves it.
+  async function download(w) {
+    const b = $('#card .get');
+    if (!w || b.classList.contains('busy')) return;
+    const url = w.sizes.at(-1)[1];
+    if (!/(wikimedia\.org|artic\.edu)$/.test(new URL(url).hostname)) return open(url, '_blank', 'noopener'); // the others only let a picture be looked at
+    b.classList.add('busy');
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(res.status);
+      const blob = await res.blob(), kind = { 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg' }[blob.type] || 'jpg';
+      const name = [w.artist, w.title].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|\s]+/g, ' ').trim().slice(0, 120) + '.' + kind;
+      const file = new File([blob], name, { type: blob.type || 'image/jpeg' });
+      if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [file] })) {
+        try { return await navigator.share({ files: [file] }); }
+        catch (e) { if (e.name === 'AbortError') return; } // too long since the tap: save it as a file instead
+      }
+      const a = el('a'); a.href = URL.createObjectURL(blob); a.download = name;
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    } catch (e) { console.warn(e); open(url, '_blank', 'noopener'); } // didn't come: show the file itself
+    finally { b.classList.remove('busy'); }
+  }
 
   /* ---------- saving and arranging ---------- */
   const arrange = $('#arrange'), wall = $('#wall'), store = $('#store'), title = $('#show-name');
